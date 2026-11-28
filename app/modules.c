@@ -191,12 +191,12 @@ static void page_live(void)
                     on && i == en_rep_slice ? K_ACC : on ? knob_col(0) : K_PANEL);
     }
     {   /* Wash and the DJ filter, as bars */
-        int32_t c = 120 + 56, v = proj.par[P_DJF] * 56 / 50;
+        int32_t c = 146 + 44, v = proj.par[P_DJF] * 44 / 50;
         cv_text(6, 116, &FONT_XS, "WASH", K_DIM);
         cv_rect(40, 121, 72, 4, K_PANEL);
         cv_rect(40, 121, 72 * proj.par[P_WASH] / 100, 4, knob_col(2));
         cv_text(124, 116, &FONT_XS, "DJ", K_DIM);
-        cv_rect(c - 56, 121, 112, 4, K_PANEL);
+        cv_rect(c - 44, 121, 88, 4, K_PANEL);
         cv_rect(c, 118, 1, 10, K_TEXT);
         if (v < 0)
             cv_rect(c + v, 121, -v, 4, knob_col(3));
