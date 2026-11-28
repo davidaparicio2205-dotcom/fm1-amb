@@ -131,6 +131,14 @@ and `visuals/modules-sheet.png` (the Mixer, the Master and Live in each era).
 - Measured in fm1-emu at 120 MHz (half the FM-1's clock), 5 minutes a piece: **20–27 fps** (`visuals/emulator/`).
   The simulator, which has no CPU limit, draws 30. Before the performance pass (integer glows, row grounds,
   scanlines in the ground), the emulator measured 8–25 fps.
+- v2: the main band is drawn by the clock (every 30 ms at most), not every second frame, and the glows' pixels are
+  added inline. Final gate at 120 MHz, end of 5 minutes on Setup:
+  - **21–27 fps** in the normal runs (lowest second 17–25)
+  - **17–27 fps** with every piece at its worst
+  - drawing time per frame 3.6 ms (Glass Choir) to 19 ms (Long Glow, Monochrome), and up to 36 ms for Long Glow at
+    its worst
+  - **30 fps is not reached at the test clock.** The gate reads these numbers from the app (`hl_diag`:
+    `tools/emu_diag.py`).
 - No tearing: the panel has no TE line. Each band goes out in one DMA transfer (12.6 ms for the main band at
   ~44 MHz SPI), and the next frame's drawing waits for it (`cv_begin` → `lcd_sync`).
 

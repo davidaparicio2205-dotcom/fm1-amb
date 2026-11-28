@@ -52,3 +52,28 @@ step is to draw the Long Glow's glows every other frame.
 
 Open points (not blocking): the Clean Signal's machine half could also appear at a lower arc. The Cut & Paste
 scale strip could be larger.
+
+## Round 4: v2 (purer eras, each knob's colour, the module pages)
+
+Scored from the simulator's captures (`contact-sheet.png`, `layers-era*.png`, `modules-sheet.png`) and from the
+emulator's final gate at 120 MHz.
+
+| Era | I | B | M | S | L | C | Notes |
+|---|---|---|---|---|---|---|---|
+| After Dark | 5 | 4 | 4 | 5 | 5 | 5 | strictly black and white now: the frost's blue is gone. The module pages in greys keep the four knobs apart by brightness only, which is the weakest of the four eras' knob colours |
+| Long Glow | 5 | 5 | 3 | 4 | 5 | 5 | the neon reads as more saturated. **Motion 3**: it draws in 17–36 ms at 120 MHz, so 17–26 fps on the Setup page |
+| Clean Signal | 4 | 4 | 4 | 5 | 5 | 5 | the module pages suit it best: blue grid, coral pulse |
+| Cut & Paste | 5 | 4 | 4 | 5 | 5 | 5 | the paper and ink tabs read well; the meters' segments on the paper are dense but legible |
+
+The module pages, scored once for the set:
+- **Legibility 5:** the readings are exact (Hz, slices, signed offsets).
+- **Sync 5:** the Mixer's meters, the Master's curve and LIVE's slice and reel follow the engine.
+- **Beauty 4:** they are plain panels on purpose, sparer than the scenes.
+
+**Frame rate (emulator, 120 MHz, Setup page, the end of 5 minutes).**
+- Normal runs: 21–27 fps (lowest second 17–25).
+- Every piece at its worst: 17–27 fps.
+- The modes run: 26 fps.
+- The main band drawn by the clock and the inline glows raised Long Glow from 14–20 fps to 24–26 fps in its normal
+  runs. **It is still below the 30 fps target at the test clock.** On the FM-1 at 240 MHz the audio takes half as
+  much and the drawing runs twice as fast, but that device frame rate is a check for the hardware test.

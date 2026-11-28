@@ -67,3 +67,56 @@ one that changes today's sound least and carries the least risk.
       Glow, at least 0.6 of a phrase's bars cut on the same steps as the bar before.
 18. **Long Glow's cuts follow the bells' strikes**, so its bars are not compared. Its repeats still land exactly on
     the next sixteenths: zero off-grid in every render.
+19. **Cuts defaults:** Pale Piano 8, Monochrome 10, Neon Fog 10 (the calm ones ≤ 10), Night Bus 20, Glass Choir 30,
+    Glitch Garden 45, Fragments 55, Static Folk 60. Pale Piano's 8 may play no cut at all in a minute: its bells are
+    few and soft, and its cuts ride on their strikes. That is deliberate.
+20. **A bug found by the 30-minute stability run, and fixed.**
+    - **What happened:** a cut that was refused for want of recorded past still overwrote the slice of the cut
+      fading out before it. Read from outside its slice, the fade's window went to −45, and the output spiked:
+      Static Folk peaked at −0.71 dBFS, with 1.67 into the limiter.
+    - **The fix:** a cut is now judged before anything is touched, a repeat waits for the last one's fade, and both
+      windows are clamped to 0..1.
+    - **After:** 30 minutes per piece peak at −12.5 to −15 dBFS, with at most 0.24 into the limiter, the same as
+      without the cuts.
+
+## CPU (section 2's limit: the worst block ≤ 85 % at 120 MHz, everything new at its costliest)
+
+21. **The savings of section 6 were not made.** Each one changes the eras' own render, and the null test showed
+    there was no free room to take from it without a residual. Instead, the render at rest went back to the eras'
+    single pass, so v2 costs nothing while it is not playing.
+22. **The fallback order was applied, and it was not enough.**
+    - A probe build with all three fallbacks in (Air out, the high-pass one pole, Crush without its sample hold)
+      still measured a worst block of 74–101 % at 120 MHz.
+    - The phase-1 gate had already shown the cause: in the busiest pieces the eras' own peaks reach 79–84 % (the
+      same procedure as PR #1's gate, which measured 67–82 %). That leaves too little room for everything new at
+      once.
+23. **So the same order is applied by a guard, only while it is needed** (`HL_GUARD`).
+    - The device times its own render. When the render's smoothed load passes 64 % of its time, v2's costs are set
+      aside one at a time: Air, the high-pass's resonance, Crush's sample hold, new cuts, the bass's Grain and
+      Drive, Wash (it fades), the master's Drive (it glides off), and finally the master's filters (they glide
+      open).
+    - Each comes back after 8 s with the load under 52 %.
+    - The eras' sound and LIVE's repeat and stop are never touched. On the host it never acts, so the null test is
+      unaffected.
+    - The three fallbacks stay as `#define`s (`HL_AIR`, `HL_HP_RES`, `HL_CRUSH_SR`), all left in. They did not
+      decide anything the guard does not.
+24. **What is still over 85 % is reported, not hidden.** The final gate's numbers are in V2_REPORT.md. Where a piece's
+    worst block still passes 85 %, the excess is the moment when everything is turned on at once, before the guard
+    has stepped, on top of that piece's own busiest moments. There are no xruns.
+25. **Stutter is not in the worst case.** The bells' Stutter is the eras' Glitch, moved to Bell texture, so the
+    worst-case script leaves it at the recipe's value.
+
+## UI
+
+26. **The main band is drawn by the clock** (every 30 ms at most) instead of every second frame, so a slow frame
+    no longer costs the next one. The glows' pixels are added inline: no call and no bounds check per pixel, the
+    same pixels.
+27. **30 fps at 120 MHz is not reached in every era.** The scenes draw in 3–35 ms at 120 MHz, Long Glow being the
+    costliest. The UI only gets what the audio interrupt leaves. Measured numbers are in V2_REPORT.md. On the FM-1
+    (240 MHz) the audio takes half as much and the drawing runs twice as fast. That device frame rate is a check for
+    the hardware test.
+
+## Closing
+
+28. **The v2 PR is merged by me, as asked**, after its CI is green. No tags and no public releases.
+29. **`v2-floor-probe`**, a branch I created for the CPU probe, was deleted once it had been measured.

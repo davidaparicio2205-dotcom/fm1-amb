@@ -1,7 +1,32 @@
-# HALF-LIGHT v2: plan (for approval, no code yet)
+# HALF-LIGHT v2: plan (approved, with the adjustments below)
 
-Branch `v2-performance`, cut from `eras` (PR #1, not merged: `main` does not have the eras yet). The v2 PR will
-target `eras` until PR #1 is merged, then `main`.
+Branch `v2-performance`, cut from `main` after PR #1 (the eras) was merged. `backup-eras` is that `main`, kept as
+it is. The decisions taken while building it are in [V2_DECISIONS.md](V2_DECISIONS.md), and the result is in
+[V2_REPORT.md](V2_REPORT.md).
+
+## Adjustments (approved with the plan)
+
+1. **Controls**: as proposed, with no changes.
+   - Pressing the page's button again cycles its layers.
+   - Stutter (P_GLITCH) moves to Bell texture, and Cuts takes its place on Colour.
+   - Room stays on Colour, and Kick is one knob.
+2. **The repeat is hybrid.**
+   - 1/16 and 1/32 read the cut buffer (free when LIVE wins over the cuts) and never touch the echo.
+   - Only 1/4 and 1/8 borrow the tape and pause the echo.
+   - If a mono repeat from the cut buffer were clearly worse than stereo, the cheapest fix within budget applies.
+     (It was built stereo from the start.)
+3. **Cuts by default**: Pale Piano and Neon Fog (and any other calm piece) ≤ 10, the others as proposed.
+   - A/B renders go in `app/build/ab/`: before = `backup-eras`, after = v2, 60 s, all eight pieces, the same seed,
+     named `NN-name-A.wav` and `-B.wav`.
+4. **CPU fallback**: if a piece passes 85 % at its worst after the savings, apply in order Air → the HP's
+   resonance → Crush's sample-rate half.
+   - One at a time, only as far as needed.
+   - Each behind a documented `#define` and logged in V2_DECISIONS.md.
+5. **Savings of section 6**: null-tested against `backup-eras` (same seed). Any that leaves a residual above
+   −60 dB of the piece's level is dropped.
+6. **A safe master**: gain compensation on the resonance.
+   - Res 100 + Drive 100 + a swept LP must not hold the output tanh in saturation.
+   - This case goes into the gate's worst-case script.
 
 ## 0. Where we start (measured, PR #1)
 

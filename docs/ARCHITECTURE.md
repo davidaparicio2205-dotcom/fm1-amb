@@ -75,10 +75,10 @@ flowchart LR
 | UI frames | main loop calls `app_frame` at most every 16 ms (~60/s). The main band is redrawn every 2nd frame (**30/s**). Header and knobs only when they change | `main_fm1.c`, `ui.c` |
 | CPU | JieLi AC79 (pi32v2), 240 MHz on the FM-1. The emulator's `mhz=120` is the project's test clock (2× margin) | prompt, fm1-emu |
 | Audio | 44.1 kHz stereo, 24-bit in int32, a block of 256 frames (5.8 ms) per interrupt | `app.h` |
-| Audio budget | `plat_cpu_pct()`: the render's time as a % of its block, smoothed over 16 blocks (Setup's header shows it). Measured at 120 MHz in fm1-emu, 5 min a piece: averages 49–71 %, worst 67–82 %, 0 xruns | `main_fm1.c`, the PR |
+| Audio budget | `plat_cpu_pct()`: the render's time as a % of its block, smoothed over 16 blocks (Setup's header shows it). Eras, at 120 MHz in fm1-emu, 5 min a piece: averages 49–71 %, worst 67–82 %, 0 xruns. v2's gate: normal runs worst 65–84 %, every piece at its worst 73–93 %, 0 xruns in every run (docs/V2_REPORT.md) | `main_fm1.c`, the gate |
 | Voices | pad 4, bells 8 (6 before; stutter), drums 3 (kick, closed hat, snare/open hat), bass 1 (sine + sub + 2 harmonics) | `amb.c` |
-| Image | 121 976 B before, **147 648 B** now (the app slot's limit is checked by the build) | CI build log |
-| RAM | `.data+.bss` 44 868 B before, **68 428 B of 98 304** now (chorus 4 KB, room 17 KB, bells, UI state) | CI build log |
+| Image | 121 976 B (AMB-1), 147 648 B (the eras), **175 012 B** (v2) of 581 564 (the app slot) | CI build log |
+| RAM | `.data+.bss` 44 868 B (AMB-1), 68 428 B (the eras), **94 852 B of 98 304** (v2: the cut buffer 24 KB, the queue, the new state) | CI build log |
 | Pool | 332 208 B of 344 064, unchanged (plate ~108 KB, tape 124 KB, canvas 69 KB). The build insists on 8 KB spare, so the new buffers went in `.bss` | CI build log, `build.py` |
 | Command queue | 128 commands a block: a piece change posts ~62 | `amb.c` |
 | v2's buffers | the cut buffer 24 KB (`.bss`: the repeat's 1/16 and 1/32, the cuts); 1/4, 1/8 and the tape stop borrow the echo's tape (124 KB, pool); Crush borrows the pad's two 256-sample buffers | `amb.c` |
