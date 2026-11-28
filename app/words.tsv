@@ -30,3 +30,10 @@ LP #	low-pass #
 HP	high-pass
 LP	low-pass
 Res	resonance
+1/8T	an eighth triplet
+REV	reverse
+PIT	pitch
+DRM	drums
+CRS	crush
+GAT	gate
+LOAD	busy

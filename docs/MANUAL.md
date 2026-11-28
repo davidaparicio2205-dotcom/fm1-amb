@@ -107,7 +107,7 @@ The drawing at the top shows every control. Here they are in more detail.
 | HOME | Opens the Garden page, for the whole garden. Press it again for the **Mixer**. |
 | SEL | Opens the Colour page: chorus, phaser, the era's cuts and the snare's room. |
 | ENV · ARP · LFO · SEQ | Open the layers' pages: Pad, Bells, Bass and Pulse. Press the same button again for the layer's **texture**. |
-| FX | Opens the Space page. Press it again for the **Master**, and again for **Live**. |
+| FX | Opens the Space page. Press it again for the **Master**, and again for **Live** (the keys then play it). |
 | GLO | Opens the Setup page. The lit button shows which page you're on. |
 | SELECT | Turns to the previous or next page (always its first layer). To change the tempo from any page, hold HOME and turn SELECT. |
 | ALGORITHM | Picks the mode: Ionian, Dorian, Phrygian, Lydian, Mixolydian, Aeolian, or pentatonic major or minor. It loads the mode's scale. Once you change the scale with the keys, it's Custom. |
@@ -127,13 +127,17 @@ A key, a knob or another button puts the card away, and letting go does nothing 
 
 ![Every page over each era's scene](visuals/pages-era2-long-glow.png "The pages over the Long Glow")
 
-The screen has three parts. The top line and the knobs at the bottom stay plain, in the era's colours. The middle
-is the era's scene: the instrument itself, drawn in that era's way, moving with the sound (see
-[VISUAL_SYSTEM.md](VISUAL_SYSTEM.md)).
-
-- The top line shows the piece, its root and its mode. On the right are a slow beat light (a play
-  triangle while resting), the tempo (EXT when it follows MIDI clock), a dot when there are unsaved
-  changes, and the battery. Messages such as "ADDED F#" and "NEXT CHORD" show here for a moment.
+The screen has three parts (v2.1's own layout, the Rack):
+- **At the top**, four cells for KNOB 1–4. Each shows its name in small capitals, its value large, and a bar in
+  the knob's own colour. The cell you are turning is tinted.
+- **In the middle**, the era's scene: the instrument itself, drawn in that era's way, moving with the sound (see
+  [VISUAL_SYSTEM.md](VISUAL_SYSTEM.md)).
+- **At the bottom**, the status strip.
+  - Its first line shows the piece, its root and its mode. On the right are a slow beat light (a play triangle while
+    resting), the tempo (EXT when it follows MIDI clock), LOAD if the FM-1 is busy, a dot when there are unsaved
+    changes, and the battery. Messages such as "ADDED F#" and "NEXT CHORD" show here for a moment.
+  - Its second line shows the page you are on, its layers as tabs (the one shown filled), and a dot for each of the
+    eight pages.
 - The battery shows three bars when it's full, and fewer as it runs down. At one bar or none it
   turns red, and it's time to charge. When it's plugged into a computer, it shows a lightning bolt.
 - In every era's scene you'll find the same things:
@@ -380,38 +384,55 @@ The whole mix, at the end.
 
 ### Live (FX, three times)
 
-For playing. Nothing here is saved: Live is always back to neutral after switching on, after a change of piece,
-and after SAVE held.
+For playing. On the Live page **the keys play Live while you hold them**, and they stop editing the scale. Let go,
+and the live sound comes back. Leave the Live page and the keys are the scale's again. Nothing of Live is saved:
+it's back to neutral after switching on, after a change of piece, and after SAVE held.
 
-- **Repeat** catches a slice on the grid and repeats it until you turn it back to Off: 1/4, 1/8, 1/16 or 1/32.
-  It waits for the next beat (1/4), eighth (1/8) or sixteenth, records one slice as it plays, then loops it.
-  - 1/16 and 1/32 come from their own buffer and leave the echo alone.
-  - 1/4 and 1/8 borrow the echo's tape. The echo fades out while they play and comes back afterwards, without its
-    old tail.
-  - At a very slow tempo, a slice that doesn't fit moves to the next shorter one.
-  - The garden has to be growing: the repeat starts on the pulse.
-- **Stop** slows everything down like a tape stopping, to a standstill at 100. Turn it back to 0 and the sound
-  comes back. While it runs, Repeat waits.
-- **Wash** sends the whole mix into the reverb and holds the reverb longer. The dry sound gives way, and the level
-  stays about the same.
+| Key | Plays (held) |
+|---|---|
+| F3 | Repeat 1/4 (waits for the next beat, records one slice, loops it) |
+| G3 | Repeat 1/8 |
+| A3 | Repeat 1/16 |
+| B3 | Repeat 1/32 |
+| C4 | Repeat 1/8 triplet |
+| D4 | Stop: the tape slows to a crawl |
+| E4 | Stop, fast |
+| F#3 | Repeat 1/8, reversed |
+| G#3 | Repeat 1/8, gliding down an octave |
+| A#3 | Repeat 1/16 of the drums alone (the rest plays on) |
+| C#4 | Repeat 1/16, crushed |
+| D#4 | Gate: the sound cut on every other 32nd |
+
+- **The Live page shows these keys** with each one named and the one playing lit.
+- **Several keys held:** the last one pressed plays. Let it go, and the one before plays again if you still hold it.
+- **MIDI notes do the same** on this page (F3 is note 53).
+- **The repeats:**
+  - 1/16, 1/32 and the triplet come from their own buffer and leave the echo alone.
+  - 1/4 and 1/8 borrow the echo's tape. The echo fades while they play and comes back afterwards, without its old
+    tail.
+  - A repeat needs the garden growing: it starts on the pulse.
+- **Stop** keeps slowing while you hold it. Let go and it spins back up and joins the live sound within a fifth of a
+  second.
+
+The four knobs:
+- **Mix** sets how much of the repeat you hear over the live sound (100: the repeat alone).
+- **Decay** makes each pass of the repeat quieter.
+- **Wash** sends the whole mix into the reverb and holds it longer, the level about the same.
 - **DJ filter** is one knob: left closes the low-pass, right opens the high-pass, the middle (Flat) is neutral. It
   moves the Master's own filters, with their resonance.
 
 ### When the FM-1 is busy
 
-At its busiest, with every texture, the Master and Live at their extremes, a piece can ask for more than the FM-1
-has. HALF-LIGHT then sets aside the new effects one at a time, in this order, until it has room again:
+Only if the sound were about to break up (the audio close to its whole time), HALF-LIGHT sets aside the least
+audible new effects, one at a time:
 1. Air
-2. the high-pass's resonance
-3. Crush's lower rate
-4. new cuts
-5. the bass's Grain and Drive
-6. Wash
-7. the Master's Drive
-8. the Master's filters, which glide open
+2. Crush's lower rate
+3. new cuts
+4. the bass's Grain and Drive
 
-They come back by themselves when there's room. Nothing of the pieces' own sound is ever touched, and Live's
-repeat and stop always play. You won't hear this at normal settings.
+**LOAD** shows in the status strip while it does, and they come back by themselves when there's room. What you are
+playing (the Master, the DJ filter, Wash, Live) and the pieces' own sound are never touched. On the FM-1 itself
+this shouldn't happen.
 
 ---
 
@@ -569,8 +590,8 @@ Each piece has its own values (`app/dsp/amb.c`, `PIECES`). These are Monochrome'
 | Master | LP | 20 kHz – 150 Hz, Open | Open |
 | Master | Res | 0–100 (Q 0.7 – 6) | 20 |
 | Master | Drive | 0–100 (to +18 dB) | Off |
-| Live | Repeat | Off, 1/4, 1/8, 1/16, 1/32 | Off (never saved) |
-| Live | Stop | 0–100 | Off (never saved) |
+| Live | Mix | 0–100 | 100 (never saved) |
+| Live | Decay | 0–100 | 0 (never saved) |
 | Live | Wash | 0–100 | Off (never saved) |
 | Live | DJ filter | LP 50 – Flat – HP 50 | Flat (never saved) |
 | Setup | Root | C – B | A |
