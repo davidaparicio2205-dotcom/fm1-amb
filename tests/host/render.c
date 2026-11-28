@@ -430,6 +430,20 @@ int main(int argc, char **argv)
         }
     }
 
+    /* the era's cuts (v2): how many, off the grid, and how alike a bar's cuts are to the bar before (within the eight
+     * bars a pattern holds; bars with no cut on either side left out) */
+    double cut_rep = -1.0;
+    {
+        uint32_t b, same = 0, pairs = 0;
+        for (b = 1; b < en_host.nbars && b < 1024u; b++) {
+            if (!(b & 7u) || (!en_host.bar_cuts[b] && !en_host.bar_cuts[b - 1]))
+                continue;
+            pairs++;
+            same += en_host.bar_cuts[b] == en_host.bar_cuts[b - 1];
+        }
+        if (pairs)
+            cut_rep = (double)same / (double)pairs;
+    }
     {
         double rt = (double)(c1 - c0) / CLOCKS_PER_SEC, et = eng / CLOCKS_PER_SEC;
         char out[4096];
@@ -444,6 +458,7 @@ int main(int argc, char **argv)
             " \"kick_hz\": %.1f, \"bass_attack_min_s\": %.2f, \"bass_attack_med_s\": %.2f, \"bass_sustain_2s\": %.2f,"
             " \"bass_rises\": %d,\n"
             " \"bar_similarity\": %.4f, \"bars\": %d,\n"
+            " \"cuts\": %u, \"cuts_off_grid\": %u, \"cuts_bar_repeat\": %.3f, \"cuts_set\": %d,\n"
             " \"engine_cpu_pct_host\": %.3f, \"wall_s\": %.2f}\n",
             piece, en_piece_name(piece), solo >= 0 ? LAYER[solo] : "mix", par[P_MODE], secs, master,
             20.0 * log10(peak + 1e-12), 20.0 * log10(tpeak + 1e-12), fin(lufs), 10.0 * log10(sq / (double)done + 1e-30),
@@ -451,7 +466,7 @@ int main(int argc, char **argv)
             (double)en_host.sat / (double)(2 * done), en_host.nonfinite, en_host.denorm, cen,
             band_db(20, 45, tot), band_db(45, 250, tot), band_db(250, 2000, tot), band_db(2000, 6000, tot),
             band_db(6000, 16000, tot), fin(harsh_db), fin(harsh_rel), harsh_f, harsh_n, fin(kick_f), att_min, att_med, fin(sus_med),
-            rises, fin(bar_sim), nbars, 100.0 * et / secs, rt);
+            rises, fin(bar_sim), nbars, en_host.cuts, en_host.cuts_off_grid, cut_rep, par[P_CUTS], 100.0 * et / secs, rt);
         fwrite(out, 1, (size_t)n, stdout);
         if (json && (jf = fopen(json, "w")) != 0) {
             fwrite(out, 1, (size_t)n, jf);

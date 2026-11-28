@@ -17,6 +17,7 @@ DC_MAX = 1e-3                   # |mean| a channel
 LOUD_TOL_DB = 2.0               # every piece within +-2 dB of the eight's mean (integrated, gated, K-weighted)
 HARSH_MAX = 0                   # tonal peaks in 2..6 kHz over 12 dB above their neighbours and within 30 dB of the top
 KICK_HZ = (40.0, 65.0)          # the kick's fundamental, where a piece has one
+CUT_REPEAT_MIN = 0.6            # v2's cuts: the part of a phrase's bars cut on the same steps as the bar before
 BAR_SIM_MIN = 0.98              # the pulse's bars alike (cosine of their sixteenths' energies)
 BASS_ATTACK_MIN_S = 0.30        # "slow": every rise of the bass's envelope takes at least this, 10..90 %
 BASS_SUSTAIN_MIN = 0.70         # 2 s after its peak, the bass keeps at least this much of it (a drone, not a pluck)
@@ -72,7 +73,15 @@ def main():
                     fails.append(f"{n}: a bass rise in {bass['bass_attack_min_s']:.2f} s")
                 if bass["bass_sustain_2s"] < BASS_SUSTAIN_MIN:
                     fails.append(f"{n}: the bass keeps {bass['bass_sustain_2s']:.2f} of its peak after 2 s")
+            # the era's cuts (v2): every one on the grid; and, but for Long Glow's (on the bells' strikes), the same
+            # steps bar after bar within a phrase
+            if m.get("cuts_set", 0) > 0 and m.get("cuts", 0) > 0:
+                if m["cuts_off_grid"]:
+                    fails.append(f"{n}: {m['cuts_off_grid']} of {m['cuts']} cuts off the grid")
+                if p // 2 != 1 and 0.0 <= m["cuts_bar_repeat"] < CUT_REPEAT_MIN:
+                    fails.append(f"{n}: the cuts change from bar to bar ({m['cuts_bar_repeat']:.2f} alike)")
             row.update({
+                "Cuts": (f"{m['cuts']} ({m['cuts_off_grid']} off)" if m.get("cuts_set", 0) > 0 else "-"),
                 "Harsh": str(m["harsh_peaks"]),
                 "Top tonal 2-6k": f"{m['tonal_peak_hz']:.0f} Hz {m['tonal_peak_rel_db']:.0f} dB",
                 "20-45": f"{m['band_20_45']:.0f}", "45-250": f"{m['band_45_250']:.0f}",

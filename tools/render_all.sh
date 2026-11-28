@@ -20,7 +20,8 @@ for p in 0 1 2 3 4 5 6 7; do
     if [ $WAV -eq 1 ]; then
         "$OUT/render" $p "$SECS" --wav "$OUT/piece$p.wav" --json "$OUT/piece$p.json" >/dev/null
         "$OUT/render" $p "$SECS" --master 4096 --json "$OUT/piece$p-full.json" >/dev/null
-        "$OUT/render" $p "$SECS" --solo pulse --json "$OUT/piece$p-pulse.json" >/dev/null
+        "$OUT/render" $p "$SECS" --solo pulse --cuts-off --json "$OUT/piece$p-pulse.json" >/dev/null   # the groove itself:
+        # its bars alike without the era's cuts, which have their own check (on the grid, the same steps each bar)
         "$OUT/render" $p "$SECS" --solo bass --json "$OUT/piece$p-bass.json" >/dev/null
     else
         "$OUT/render" $p "$SECS" --json "$OUT/piece$p.json" >/dev/null

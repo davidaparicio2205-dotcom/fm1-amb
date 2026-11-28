@@ -148,6 +148,10 @@ void en_piece(int i, int16_t *par, uint16_t *pool);
 typedef struct {
     float pre_max;                               /* the largest |x| into the tanh */
     uint32_t sat, nonfinite, denorm;             /* samples past 1.0 into it (deep in its knee); NaN or inf; subnormal */
+    /* the era's cuts (tools/metrics.py, "cuts on the grid"): how many, how many started off the grid (by more than 1 ms
+     * from a 32nd), and, a bar each (to 1024 bars), the 32nds of the bar where a cut started */
+    uint32_t frames, cuts, cuts_off_grid, nbars;
+    uint32_t bar_cuts[1024];
 } en_host_stats_t;
 extern en_host_stats_t en_host;
 #endif
