@@ -964,7 +964,7 @@ static void draw_diag(void)
         NUM(0u);
 #else
         {
-            extern char _bss_end[];
+            extern uint32_t _bss_end[];         /* (main_fm1.c declares it so) */
             NUM((uint32_t)(0x01C08000u + 96u * 1024u - (uint32_t)_bss_end));
         }
 #endif
