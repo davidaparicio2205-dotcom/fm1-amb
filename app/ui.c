@@ -85,7 +85,7 @@ static struct {
     uint32_t msg_until;
     int8_t touched;                    /* the knob turned last (0..3), shown bright for a moment */
     uint32_t touch_until;
-    uint32_t frame;
+    uint32_t frame, main_t;              /* main_t: when the main band was last drawn */
     uint32_t sig[3];                   /* what each band shows: redrawn when it changes */
 } ui;
 
@@ -873,8 +873,10 @@ static void draw_diag(void)
 static void draw_main(void)
 {
     uint32_t now = plat_ms();
-    if (ui.frame & 1u)                           /* 30 frames a second: the scenes move all the time */
+    if (now - ui.main_t < 30u)                   /* 30 frames a second at most: the scenes move all the time. By the
+                                                  * clock, not every second frame: a slow frame does not cost the next */
         return;
+    ui.main_t = now;
     vis.frames++;
     if (ui.help) {
         uint32_t h = hash(0x48454C50u, ui.help | (uint32_t)ui.view << 8) ^ vis.sig;
@@ -948,7 +950,7 @@ static void draw_knobs(void)
         int k = VIEW_KNOB[ui.view][i], lo, hi, v, hot = now_touch && ui.touched == (int)i;
         int32_t x = (int32_t)i * 60, cx = x + 30;
         char t[16];
-        uint16_t bg = hot ? K_PANEL : K_BG, fill = hot ? K_ACC : K_PAD;
+        uint16_t bg = hot ? K_PANEL : K_BG, fill = hot ? K_ACC : knob_col((int)i);   /* each knob its colour */
         if (k == K_NONE)
             continue;
         if (i)
@@ -959,6 +961,7 @@ static void draw_knobs(void)
         v = knob_get(k);
         caps(t, KNOB_LABEL[ui.view][i], sizeof t);
         text_c(cx, 12, &FONT_XS, t, hot ? K_TEXT : K_DIM);
+        cv_rect(cx - 8, 24, 16, 1, knob_col((int)i));   /* its colour, under its name (the module's label) */
         if (k != K_CPU && hi - lo < 6) {         /* a switch: its positions as pips */
             int n = hi - lo + 1, j, pw = n > 4 ? 6 : 9, gap = 3, w0 = n * (pw + gap) - gap;
             for (j = 0; j < n; j++)

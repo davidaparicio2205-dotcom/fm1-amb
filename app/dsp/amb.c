@@ -1634,6 +1634,27 @@ static void drain(void)
 }
 
 /* --------------------------------------------------------------- render --- */
+/* v2's CPU fallbacks (docs/V2_DECISIONS.md): if a piece's worst audio block passes 85 % at 120 MHz with everything new at
+ * its costliest, these are taken out in this order, one at a time, only as far as needed. 1: in (as designed). */
+#ifndef HL_AIR
+#define HL_AIR 1                                 /* 1st: the pad's Air */
+#endif
+#ifndef HL_HP_RES
+#define HL_HP_RES 1                              /* 2nd: 0 makes the master's high-pass one pole, without resonance */
+#endif
+#ifndef HL_CRUSH_SR
+#define HL_CRUSH_SR 1                            /* 3rd: 0 keeps Crush's bits, without its sample hold */
+#endif
+/* the guard: the same order, but only while the render needs it (the device times its render: en_ticks). When the
+ * render's own load, smoothed as the platform's (16 blocks), passes 74 % of its time, the next of v2's costs is set
+ * aside (one a 0.15 s); under 60 % for 3 s, the last set aside comes back. Steps: 1 Air, 2 the high-pass's resonance
+ * (one pole), 3 Crush's sample hold, 4 new cuts, 5 the bass's Grain and Drive, 6 Wash (it fades), 7 the master's
+ * Drive (it glides off). LIVE's repeat and stop, the filters and everything of the eras are never touched. 0: none */
+#ifndef HL_GUARD
+#define HL_GUARD 1
+#endif
+static uint8_t guard;                            /* how many steps are set aside now (0: none) */
+volatile uint8_t en_guard;                       /* (for the screen and the gate) */
 #define BLK 256
 static float mixl[BLK], mixr[BLK], rsend[BLK], esend[BLK], gsend[BLK];   /* gsend: the snare's, to its room */
 
@@ -1732,7 +1753,7 @@ static void pad_bus(uint32_t n)
     }
     if (pcut && pad_cut_t == 1.0f && pad_cut_g > 0.999f)
         pad_cut_g = 1.0f;
-    if (par[P_AIR] > 0) {                        /* Air: breath noise, 3..9 kHz, as loud as the voices sing */
+    if (HL_AIR && guard < 1 && par[P_AIR] > 0) {              /* Air: breath noise, 3..9 kHz, as loud as the voices sing */
         static uint32_t an = 0x1234567u;
         static float ah[2], az[2];
         float e = 0.0f, g;
@@ -1919,11 +1940,14 @@ static void render_bass(uint32_t n)
                                                           (1.0f / EN_SR))
                                            : 1.0f;
         for (j = 0; j < n; j++) {
-            float x = sine(ph) * 0.70f + sine(ph * 0.5f + 0.25f) * sub + sine(ph * 2.0f) * 0.30f +
+            const float s1 = sine(ph);
+            float x = s1 * 0.70f + sine(ph * 0.5f + 0.25f) * sub + sine(ph * 2.0f) * 0.30f +
                       sine(ph * 3.0f) * (0.08f + 0.2f * gr);
-            if (gr > 0.0f)                       /* Grain: the 4th to 6th, a reed's buzz */
-                x += gr * (0.22f * sine(ph * 4.0f) + 0.15f * sine(ph * 5.0f) + 0.1f * sine(ph * 6.0f));
-            if (par[P_BDRIVE])                   /* Drive: a soft clip, its peak kept */
+            if (gr > 0.0f && guard < 5) {        /* Grain: the 4th and 5th (Chebyshev, from the fundamental: no table) */
+                const float q2 = s1 * s1;
+                x += gr * (0.22f * (8.0f * q2 * q2 - 8.0f * q2 + 1.0f) + 0.15f * s1 * (16.0f * q2 * q2 - 20.0f * q2 + 5.0f));
+            }
+            if (par[P_BDRIVE] && guard < 5)      /* Drive: a soft clip, its peak kept */
                 x = softclip(x * gd) * mk;
             blp += lc * (x - blp);               /* Cutoff: one pole, 60 Hz .. open */
             x = blp;
@@ -2183,7 +2207,7 @@ static void render_drums(uint32_t n)
         static float hl, hr;
         static int hc;
         const float c = (float)par[P_CRUSH] * 0.01f, q = fm_exp2f(15.0f - 11.0f * c), iq = 1.0f / q;
-        const int hold = 1 + (int)(c * 7.0f);
+        const int hold = HL_CRUSH_SR && guard < 3 ? 1 + (int)(c * 7.0f) : 1;
         for (j = 0; j < n; j++) {
             if (++hc >= hold) {
                 hc = 0;
@@ -2227,8 +2251,8 @@ static void svfc_set(svfc_t *c, float f, float k)
 }
 static svfc_t m_hpc, m_lpc;
 static float m_hz[2][2], m_lz[2][2];             /* the filters' states, a side */
-static float m_hx, m_lx, m_dr = 1.0f, m_mk = 1.0f, m_comp = 1.0f, wash_s;
-static uint8_t m_hon, m_lon, m_don;
+static float m_hx, m_lx, m_dr = 1.0f, m_mk = 1.0f, m_comp = 1.0f, wash_s, m_hp1c;
+static uint8_t m_hon, m_lon, m_don, m_hp1;       /* m_hp1: the high-pass as one pole (the fallback, or the guard) */
 
 static void master_chunk(uint32_t n)             /* once a chunk: the targets glide (20 ms), the coefficients */
 {
@@ -2256,22 +2280,30 @@ static void master_chunk(uint32_t n)             /* once a chunk: the targets gl
         m_lon = 1;
     }
     q = 0.7071f + (float)par[P_RES] * 0.053f;    /* Q 0.7 .. 6 */
-    if (m_hon)
+    {
+        const uint8_t one = !HL_HP_RES || guard >= 2;
+        if (one != m_hp1)                        /* changing kind: the states start clean */
+            m_hz[0][0] = m_hz[0][1] = m_hz[1][0] = m_hz[1][1] = 0.0f;
+        m_hp1 = one;
+    }
+    if (m_hon && !m_hp1)
         svfc_set(&m_hpc, hp_hz(m_hx), 1.0f / q);
+    else if (m_hon)                              /* the one pole's coefficient */
+        m_hp1c = 1.0f - fm_expf(-FM_TWO_PI * hp_hz(m_hx) * (1.0f / EN_SR));
     if (m_lon)
         svfc_set(&m_lpc, lp_hz(m_lx), 1.0f / q);
     m_comp = 1.0f / (1.0f + 0.3f * (q - 0.7071f));   /* the resonance's peak, paid for in level */
-    dt = par[P_DRIVE] > 0 ? fm_db2lin((float)par[P_DRIVE] * 0.18f) : 1.0f;   /* to +18 dB */
+    dt = par[P_DRIVE] > 0 && guard < 7 ? fm_db2lin((float)par[P_DRIVE] * 0.18f) : 1.0f;   /* to +18 dB */
     m_dr += (dt - m_dr) * k;
-    if (par[P_DRIVE] == 0 && m_dr < 1.001f) {
+    if ((par[P_DRIVE] == 0 || guard >= 7) && m_dr < 1.001f) {
         m_dr = 1.0f;
         m_don = 0;
     } else {
         m_don = 1;
         m_mk = fm_powf(m_dr, -0.9f);            /* level near the piece's own, the clip's ceiling 0.15 */
     }
-    wash_s += ((float)par[P_WASH] * 0.01f - wash_s) * fm_minf((float)n * (1.0f / (0.08f * EN_SR)), 1.0f);
-    if (par[P_WASH] == 0 && wash_s < 0.001f)
+    wash_s += ((guard >= 6 ? 0.0f : (float)par[P_WASH] * 0.01f) - wash_s) * fm_minf((float)n * (1.0f / (0.08f * EN_SR)), 1.0f);
+    if ((par[P_WASH] == 0 || guard >= 6) && wash_s < 0.001f)
         wash_s = 0.0f;
 }
 
@@ -2282,6 +2314,7 @@ void en_master_state(float *hp, float *lp, float *q)
     *q = 0.7071f + (float)par[P_RES] * 0.053f;
 }
 
+#if HL_HP_RES
 static inline float svf_hp(const svfc_t *c, float *z, float x)
 {
     float v3 = x - z[1], v1 = c->a1 * z[0] + c->a2 * v3, v2 = z[1] + c->a2 * z[0] + c->a3 * v3;
@@ -2289,6 +2322,7 @@ static inline float svf_hp(const svfc_t *c, float *z, float x)
     z[1] = 2.0f * v2 - z[1];
     return x - c->k * v1 - v2;
 }
+#endif
 static inline float svf_lp(const svfc_t *c, float *z, float x)
 {
     float v3 = x - z[1], v1 = c->a1 * z[0] + c->a2 * v3, v2 = z[1] + c->a2 * z[0] + c->a3 * v3;
@@ -2539,7 +2573,7 @@ static struct {
 
 static int cuts_buffered(void)                   /* this era's cuts play from the cut buffer, and it is theirs */
 {
-    return par[P_CUTS] > 0 && par[P_CUTSTYLE] >= 2 && !tstop.on && !(rep.st != REP_IDLE && rep.rb == &rb_cut);
+    return par[P_CUTS] > 0 && par[P_CUTSTYLE] >= 2 && !tstop.on && !(rep.st != REP_IDLE && rep.rb == &rb_cut) && guard < 4;
 }
 
 static void cut_mark(int32_t delay)              /* the host's grid check: a cut starts delay samples from now */
@@ -2567,7 +2601,7 @@ static void cuts_bell(int l, int n, float vel, int32_t wait)   /* Long Glow: the
     const float c = (float)par[P_CUTS] * 0.01f;
     int r, reps;
     (void)wait;
-    if ((float)(cut_rnd() & 0xFFFFu) >= c * 0.45f * 65536.0f)
+    if ((float)(cut_rnd() & 0xFFFFu) >= c * 0.45f * 65536.0f || guard >= 4)
         return;
     reps = 1 + (c > 0.5f) + (c > 0.85f);
     bell_rs = 1.6f;
@@ -2586,7 +2620,7 @@ static void cuts_grid(int at)
     uint32_t h;
     if (at == 0 && step == 0 && (cut_bar++ & 7u) == 0u)
         cut_seed = cut_rnd();                    /* a new phrase: a new pattern of cuts */
-    if (c <= 0.0f || style == 1 || tstop.on || (rep.st != REP_IDLE && rep.rb == &rb_cut))
+    if (c <= 0.0f || style == 1 || tstop.on || (rep.st != REP_IDLE && rep.rb == &rb_cut) || guard >= 4)
         return;
     if (cut.type != CUT_NONE || (style == 0 && at != 0))
         return;
@@ -2800,8 +2834,18 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
             cuts_sample(&l, &r);
         if (mst) {
             if (m_hon) {
-                l = svf_hp(&m_hpc, m_hz[0], l);
-                r = svf_hp(&m_hpc, m_hz[1], r);
+#if HL_HP_RES
+                if (!m_hp1) {
+                    l = svf_hp(&m_hpc, m_hz[0], l);
+                    r = svf_hp(&m_hpc, m_hz[1], r);
+                } else
+#endif
+                {                                /* one pole: the low part, taken away */
+                    m_hz[0][0] += m_hp1c * (l - m_hz[0][0]);
+                    m_hz[1][0] += m_hp1c * (r - m_hz[1][0]);
+                    l -= m_hz[0][0];
+                    r -= m_hz[1][0];
+                }
             }
             if (m_lon) {
                 l = svf_lp(&m_lpc, m_lz[0], l);
@@ -2903,6 +2947,7 @@ static void control(uint32_t n)                 /* once a chunk: the slow things
 void en_render(int32_t *out, uint32_t n, uint32_t gain_q12)
 {
     const float gain = (float)gain_q12 * (1.0f / 4096.0f) * 2.0f;
+    const uint32_t frames0 = n;
     int i;
     for (i = 0; i < EN_NPROF; i++)
         prof_acc[i] = 0;
@@ -2938,9 +2983,31 @@ void en_render(int32_t *out, uint32_t n, uint32_t gain_q12)
         out += 2 * k;
         n -= k;
     }
-    for (i = 0; i < EN_NPROF; i++) {
-        en_prof_last[i] = prof_acc[i];
-        if (prof_acc[i] > en_prof_max[i])
-            en_prof_max[i] = prof_acc[i];
+    {
+        uint32_t tot = 0;
+        for (i = 0; i < EN_NPROF; i++) {
+            en_prof_last[i] = prof_acc[i];
+            if (prof_acc[i] > en_prof_max[i])
+                en_prof_max[i] = prof_acc[i];
+            tot += prof_acc[i];
+        }
+#if HL_GUARD
+        if (en_ticks && frames0) {               /* the guard: the render's load, as the platform smooths its own */
+            static float gl;
+            static uint32_t since;
+            gl += ((float)tot / ((float)frames0 * (24000000.0f / EN_SR)) - gl) * 0.0625f;
+            since += frames0;
+            if (gl > 0.74f && guard < 7 && since > (uint32_t)(0.15f * EN_SR)) {
+                guard++;
+                since = 0;
+            } else if (gl < 0.60f && guard > 0 && since > (uint32_t)(3.0f * EN_SR)) {
+                guard--;
+                since = 0;
+            }
+            en_guard = guard;
+        }
+#else
+        (void)tot, (void)frames0;
+#endif
     }
 }

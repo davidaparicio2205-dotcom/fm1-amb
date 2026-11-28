@@ -122,21 +122,38 @@ static void glow(float cx, float cy, float r, const uint8_t *c, float k)
     kq = (int32_t)(fm_minf(k, 1.0f) * 256.0f);
     y0 = icy - ir < 0 ? 0 : icy - ir;
     y1 = icy + ir > (int32_t)cv_h - 1 ? (int32_t)cv_h - 1 : icy + ir;
-    {
-        const int32_t r2 = ir * ir, inv = (64 << 16) / (r2 > 0 ? r2 : 1);
+    {   /* each row: its span from the circle, then the pixels added in place (px_add's work inline: no call, no bounds
+         * check a pixel), the ordered dither as px_add's */
+        const int32_t r2 = ir * ir, inv = (64 << 16) / (r2 > 0 ? r2 : 1), cr = c[0], cg = c[1], cb = c[2],
+                      grey = c[0] == c[1] && c[1] == c[2];
         for (y = y0; y <= y1; y++) {
-            int32_t dy = y - icy, rem = r2 - dy * dy, x, x0, x1, w;
-            if (rem <= 0)
+            int32_t dy = y - icy, rem = r2 - dy * dy, x, x0, x1, w, yy = y + cv_oy;
+            uint16_t *row;
+            const uint8_t *dr;
+            if (rem <= 0 || yy < cv_y0 || yy >= cv_y1)
                 continue;
+            row = &cv_px[(uint32_t)yy * cv_w];
+            dr = &DITHER[(y & 3) * 4];
             w = (int32_t)fm_sqrtf((float)rem);
             x0 = icx - w < 0 ? 0 : icx - w;
             x1 = icx + w > 239 ? 239 : icx + w;
             for (x = x0; x <= x1; x++) {
-                int32_t dx = x - icx, u = ((rem - dx * dx) * inv) >> 16, a;
+                int32_t dx = x - icx, u = ((rem - dx * dx) * inv) >> 16, a, R, G, B, d;
+                uint32_t p;
                 if (u <= 0)
                     continue;
                 a = glow_lut[u > 64 ? 64 : u] * kq;         /* 0..65280 */
-                px_add(x, y, (c[0] * a) >> 16, (c[1] * a) >> 16, (c[2] * a) >> 16);
+                p = swap16(row[x]);
+                d = dr[x & 3];
+                if (grey) {                      /* grey light stays grey: green has twice the steps */
+                    int32_t g8 = (((cr * a) >> 16) + d) >> 3;
+                    R = (int32_t)(p >> 11) + g8, G = (int32_t)((p >> 5) & 63u) + 2 * g8, B = (int32_t)(p & 31u) + g8;
+                } else {
+                    R = (int32_t)(p >> 11) + ((((cr * a) >> 16) + d) >> 3);
+                    G = (int32_t)((p >> 5) & 63u) + ((((cg * a) >> 16) + (d >> 1)) >> 2);
+                    B = (int32_t)(p & 31u) + ((((cb * a) >> 16) + d) >> 3);
+                }
+                row[x] = swap16((uint32_t)((R > 31 ? 31 : R) << 11 | (G > 63 ? 63 : G) << 5 | (B > 31 ? 31 : B)));
             }
         }
     }
@@ -293,7 +310,7 @@ static void scene_dark(void)
     int l, s, i;
     float kick = en_drum_glow[0], sn = en_drum_glow[2], echo = (float)proj.par[P_ECHO] * 0.01f, b = vis.breath;
     {
-        static const uint8_t TOP[3] = {8, 8, 8}, BOT[3] = {24, 24, 24};
+        static const uint8_t TOP[3] = {3, 3, 3}, BOT[3] = {20, 20, 20};
         vgrad3(TOP, BOT, BOT, 0.0f);
     }
     {   /* the haze along the horizon: a band of light, wider and brighter as the bass breathes */
@@ -383,8 +400,8 @@ static void scene_dark(void)
  * strikes (the echo), the kick a ring of light that tightens on the outside. */
 static void scene_glow(void)
 {
-    static const uint8_t PINK[3] = {255, 70, 170}, BLUE[3] = {70, 170, 255}, WHITE[3] = {255, 220, 245},
-                         VIOLET[3] = {150, 60, 255};
+    static const uint8_t PINK[3] = {255, 46, 162}, BLUE[3] = {44, 160, 255}, WHITE[3] = {255, 220, 245},
+                         VIOLET[3] = {150, 50, 255};
     const float cx = 126.0f, cy = 76.0f, b = vis.breath;
     int i, l, s;
     float kick = en_drum_glow[0], rev = (float)proj.par[P_REVERB] * 0.01f;
@@ -397,7 +414,7 @@ static void scene_glow(void)
         float x = cx + 62.0f * sine(fm_fabsf(t * (0.011f + 0.004f * (float)i) + 0.23f * (float)i)) - 31.0f + (float)(i - 2) * 14.0f;
         float y = cy + 30.0f * sine(fm_fabsf(t * (0.017f + 0.003f * (float)i) + 0.61f * (float)i)) - 15.0f;
         if (a > 0.02f)
-            glow(x, y, 26.0f + 10.0f * fm_minf(a, 1.0f) + 6.0f * rev, (i & 1) ? BLUE : PINK, 0.22f + 0.5f * fm_minf(a, 1.0f));
+            glow(x, y, 26.0f + 10.0f * fm_minf(a, 1.0f) + 6.0f * rev, (i & 1) ? BLUE : PINK, 0.26f + 0.58f * fm_minf(a, 1.0f));
     }
     for (l = 0; l < EN_NLOOP; l++) {             /* the loops, in neon */
         int len = EN_LOOP_LEN[l], pos = en_loop_pos[l];
@@ -680,7 +697,8 @@ static volatile struct {
     char magic[8];
     uint32_t cpu_now, cpu_max, xruns, fps, fps_min, view, prof_max[EN_NPROF], prof_last[EN_NPROF];
     uint32_t draw_avg, draw_max, ui_fps;         /* the main band's drawing (ticks, smoothed / at worst), UI frames a s */
-} hl_diag = {{'H', 'L', 'D', 'I', 'A', 'G', '0', '1'}, 0, 0, 0, 0, 999, 0, {0}, {0}, 0, 0, 0};
+    uint32_t guard, guard_max;                   /* the CPU guard's steps now, and at most */
+} hl_diag = {{'H', 'L', 'D', 'I', 'A', 'G', '0', '1'}, 0, 0, 0, 0, 999, 0, {0}, {0}, 0, 0, 0, 0, 0};
 static uint32_t ui_frames;
 
 static void vis_tick(void)                       /* once a frame: the breath, the frame rate */
@@ -700,6 +718,9 @@ static void vis_tick(void)                       /* once a frame: the breath, th
         ui_frames = 0;
     }
     ui_frames++;
+    hl_diag.guard = en_guard;
+    if (en_guard > hl_diag.guard_max)
+        hl_diag.guard_max = en_guard;
     hl_diag.cpu_now = plat_cpu_pct();
     hl_diag.cpu_max = vis.cpu_max;
     hl_diag.xruns = plat_xruns();

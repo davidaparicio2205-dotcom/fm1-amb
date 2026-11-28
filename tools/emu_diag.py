@@ -3,7 +3,7 @@
 """Reads what HALF-LIGHT leaves for the emulator gate in fm1-live's RAM dump (FM1_DUMPRAM): app/visuals.c's hl_diag,
 found by its magic. Prints it as one JSON object: the audio load now and at its worst (%), the xruns, the main band's
 frame rate now and its lowest a second after the first 5 s, the page, the render's parts at their worst (us), the
-main band's drawing (ms, smoothed and at worst) and the UI's frames a second.
+main band's drawing (ms, smoothed and at worst), the UI's frames a second, and the CPU guard's steps (now, at most).
 
     python3 tools/emu_diag.py RAM.bin
 """
@@ -19,13 +19,14 @@ def read(path):
     at = data.find(b"HLDIAG01")
     if at < 0:
         return {"error": "no HLDIAG01 in the dump"}
-    n = 6 + 2 * len(PARTS) + 3
+    n = 6 + 2 * len(PARTS) + 5
     v = struct.unpack_from("<%dI" % n, data, at + 8)
     d = {"cpu_now": v[0], "cpu_max": v[1], "xruns": v[2], "fps": v[3], "fps_min": v[4], "view": v[5]}
     d["part_max_us"] = {p: round(v[6 + i] / 24.0, 1) for i, p in enumerate(PARTS)}
     d["part_last_us"] = {p: round(v[6 + len(PARTS) + i] / 24.0, 1) for i, p in enumerate(PARTS)}
     k = 6 + 2 * len(PARTS)
     d["draw_avg_ms"], d["draw_max_ms"], d["ui_fps"] = round(v[k] / 24000.0, 2), round(v[k + 1] / 24000.0, 2), v[k + 2]
+    d["guard"], d["guard_max"] = v[k + 3], v[k + 4]
     return d
 
 

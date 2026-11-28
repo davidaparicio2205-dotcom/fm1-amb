@@ -4,7 +4,8 @@
 piece played for MS ms with everything new at its costliest:
 
   the master: high-pass and low-pass both on, resonance 100, drive 100
-  the textures: the pad's Air, the bass's Drive, Cutoff and Grain, the drums' Crush, all full
+  the textures: the pad's Air, the bass's Drive, Cutoff and Grain, the drums' Crush, all full (the bells' Stutter
+  is the eras' Glitch, not new: it stays at the recipe's)
   the era's cuts at 100 (Colour's third knob)
   LIVE: wash 100, the DJ filter swept the whole time, and in turn: a 1/16 repeat, a 1/4 repeat (the tape borrowed),
   the tape stop to standstill and back
@@ -47,10 +48,10 @@ tap("FX"); tap("FX")
 steps("e2", 6, 160)
 steps("e3", -40, 160)
 at(300, "e4:+100"); at(300, "e5:+100")
-# the textures: pad (ENV twice) Air; bells (ARP twice) Stutter; bass (LFO twice) Drive, Cutoff down, Grain; drums
+# the textures: pad (ENV twice) Air; bass (LFO twice) Drive, Cutoff down, Grain; drums
 # (SEQ twice) Crush
 tap("ENV"); tap("ENV"); at(300, "e4:+100")
-tap("ARP"); tap("ARP"); at(300, "e4:+100")
+# (the bells' Stutter is not new: it is the Glitch the eras already had, moved to this page. It stays at the recipe's)
 tap("LFO"); tap("LFO"); at(300, "e2:+100"); steps("e3", -30, 160); at(300, "e5:+100")
 tap("SEQ"); tap("SEQ"); at(300, "e5:+100")
 # the era's cuts (SEL: Colour, the third knob)

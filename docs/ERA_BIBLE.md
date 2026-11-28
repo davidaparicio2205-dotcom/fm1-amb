@@ -23,7 +23,8 @@ from reviews of the campaigns, and from colour and light only.
 | Loudness | each piece within ±2 dB of the mean of all eight (gated K-weighted LUFS, BS.1770 at 44.1 kHz) | changing pieces never jumps in level |
 | No harsh tonal peaks in 2–6 kHz | no local peak of the average spectrum that is more than **12 dB** above the median of its neighbours (a fifth of an octave) **and** within **30 dB** of the loudest bin above 250 Hz | sustained notes always make tonal peaks. They are harsh only when they stand out *and* are loud. This is the region the player heard as harsh (2.8, 3.9, 5.6 kHz) |
 | Kick | fundamental 40–65 Hz | deep on headphones, still there on the speaker's 2nd harmonic |
-| Pulse | bars alike: cosine ≥ 0.98 between each bar's sixteenth energies and the second bar's | a fixed pattern is the same every bar |
+| Pulse | bars alike: cosine ≥ 0.98 between each bar's sixteenth energies and the second bar's, measured without the era's cuts | a fixed pattern is the same every bar (the cuts, which change some bars on purpose, have their own check) |
+| Cuts on the grid (v2) | every cut starts within 1 ms of a 32nd of the tempo; except in Long Glow, ≥ 0.6 of a phrase's bars are cut on the same steps as the bar before | glitches are musical and in time, never random noise |
 | Bass is slow | every rise of its envelope (the start, each chord change) takes ≥ **0.30 s** from 10 % to 90 % | "slow attack, not plucked" |
 | Bass is sustained | ≥ 0.70 of its peak is left 2 s later | a drone, not a pluck |
 | Bass on small speakers | 45–250 Hz band ≥ −12 dB of the whole spectrum | energy where the FM-1's speaker plays |
@@ -162,16 +163,43 @@ limit; 23 characters is the limit of the screen's messages.
 They are in `app/dsp/amb.c` (`PIECES`), one row each, with the columns named above them. The table below shows
 only the values that set each era's character:
 
-| Piece | Pad tone | Pattern | Chorus | Phaser | Glitch | Room | Tempo | Key | Trim |
-|---|---|---|---|---|---|---|---|---|---|
-| Monochrome | Voices | Heart | 55 | 45 | 0 | 0 | 64 | A Aeolian | −5 |
-| Night Bus | Strings | '80s | 60 | 30 | 0 | 45 | 90 | A Dorian | +4 |
-| Pale Piano | Rhodes | None | 0 | 0 | 0 | 0 | 66 | F Lydian | −6 |
-| Neon Fog | Voices | '80s | 0 | 0 | 0 | 0 | 84 | C Ionian | −1 |
-| Glass Choir | Formant | Half | 30 | 0 | 25 | 0 | 72 | G Mixolydian | +4 |
-| Glitch Garden | Strings | UK | 20 | 0 | 70 | 0 | 112 | D Dorian | +6 |
-| Fragments | Voices | Broken | 0 | 0 | 55 | 0 | 100 | F# Phrygian | +6 |
-| Static Folk | Formant | 2-step | 25 | 0 | 45 | 0 | 112 | E pent. minor | +8 |
+| Piece | Pad tone | Pattern | Chorus | Phaser | Stutter | Room | Cuts (v2) | Tempo | Key | Trim |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Monochrome | Voices | Heart | 55 | 45 | 0 | 0 | 10 | 64 | A Aeolian | −5 |
+| Night Bus | Strings | '80s | 60 | 30 | 0 | 45 | 20 | 90 | A Dorian | +4 |
+| Pale Piano | Rhodes | None | 0 | 0 | 0 | 0 | 8 | 66 | F Lydian | −6 |
+| Neon Fog | Voices | '80s | 0 | 0 | 0 | 0 | 10 | 84 | C Ionian | −1 |
+| Glass Choir | Formant | Half | 30 | 0 | 25 | 0 | 30 | 72 | G Mixolydian | +4 |
+| Glitch Garden | Strings | UK | 20 | 0 | 70 | 0 | 45 | 112 | D Dorian | +6 |
+| Fragments | Voices | Broken | 0 | 0 | 55 | 0 | 55 | 100 | F# Phrygian | +6 |
+| Static Folk | Formant | 2-step | 25 | 0 | 45 | 0 | 60 | 112 | E pent. minor | +8 |
+
+Every v2 texture and master setting is at its neutral default in every recipe, which sounds exactly as before v2
+(`tools/null_test.sh`). Stutter is the bells' stutter (the parameter called Glitch before v2), now on Bell texture.
+
+## The era's cuts (v2)
+
+Each era has its own kind of glitch, the **cuts** (Colour's third knob, 0–100). They differ in kind, not only in
+amount, and follow three rules:
+- **In time:** every cut starts on a sixteenth or a 32nd of the pulse.
+- **Fixed for a phrase:** the steps come from a hash of the bar's 32nd and a seed drawn every eighth bar. A cut
+  falls on the same steps bar after bar and changes only with the phrase, as a groove would.
+- **Never random noise:** nothing is added that was not already sounding. A cut is a fragment of the piece itself,
+  played again, moved, darkened or silenced.
+
+| Era | What a cut does | Why |
+|---|---|---|
+| After Dark | a tape dropout (−12 to −24 dB for a sixteenth, darker as it dips); the pad flickering (down to a quarter for a sixteenth); a slow wow (⅓ Hz) in the pad's chorus | **[design]** a worn cassette and a streetlight passing: subtle, intimate, nothing new in the sound |
+| Long Glow | on a bell's strike, its repeats an octave (and two) up on the next sixteenths, sent harder to the plate | **[design]** the era's shimmer, made of the bells themselves: bright and soft, never a cut in the pads |
+| Clean Signal | the last 32nd repeated for a sixteenth or an eighth with its bits reduced (12 → 8 as Cuts rises); a dry cut: the pad silent for a sixteenth | **[design]** the most digital of the four: a buffer caught stuttering, clean edges |
+| Cut & Paste | a 32nd from one or two before played in this one's place (reordered); the last sixteenth repeated (a beat repeat, crushed to 8 bits); the pad gated on the 32nds for an eighth | **[design]** the collage: fragments cut and moved, the most marked of the four |
+
+The defaults keep the calm pieces calm: Pale Piano 8, Monochrome and Neon Fog 10, Night Bus 20, Glass Choir 30,
+Glitch Garden 45, Fragments 55, Static Folk 60. LIVE wins over the cuts: while LIVE's repeat holds the cut buffer,
+or the tape stop plays, there are none. At 0 nothing of them runs.
+
+**Listening (A/B):** `app/build/ab/NN-name-A.wav` (before v2, `backup-eras`) against `-B.wav` (v2), 60 s, the same
+seed.
 
 ## Self-audit (gate 8)
 
@@ -185,6 +213,9 @@ only the values that set each era's character:
   track lists.
 - **Visual identity:** no logo, wordmark or rectangle, and no cover art, photography or signs. The screens use
   colour, light, texture and motion only. There is no centred rectangle frame in any era.
+- **The cuts (v2):** generic studio techniques: a tape dropout and wow, a stutter, a beat repeat, a reordered slice,
+  a gate, bit reduction. They play back the piece's own sound on the engine's grid. No edit, glitch or arrangement
+  of any recording is reproduced.
 
 ## Sources
 
