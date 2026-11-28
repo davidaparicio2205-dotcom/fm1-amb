@@ -679,7 +679,9 @@ static void draw_scene(void)
 static volatile struct {
     char magic[8];
     uint32_t cpu_now, cpu_max, xruns, fps, fps_min, view, prof_max[EN_NPROF], prof_last[EN_NPROF];
-} hl_diag = {{'H', 'L', 'D', 'I', 'A', 'G', '0', '1'}, 0, 0, 0, 0, 999, 0, {0}, {0}};
+    uint32_t draw_avg, draw_max, ui_fps;         /* the main band's drawing (ticks, smoothed / at worst), UI frames a s */
+} hl_diag = {{'H', 'L', 'D', 'I', 'A', 'G', '0', '1'}, 0, 0, 0, 0, 999, 0, {0}, {0}, 0, 0, 0};
+static uint32_t ui_frames;
 
 static void vis_tick(void)                       /* once a frame: the breath, the frame rate */
 {
@@ -694,7 +696,10 @@ static void vis_tick(void)                       /* once a frame: the breath, th
         vis.fps_t = now;
         if (now > 5000u && vis.fps < hl_diag.fps_min)
             hl_diag.fps_min = vis.fps;
+        hl_diag.ui_fps = ui_frames;
+        ui_frames = 0;
     }
+    ui_frames++;
     hl_diag.cpu_now = plat_cpu_pct();
     hl_diag.cpu_max = vis.cpu_max;
     hl_diag.xruns = plat_xruns();

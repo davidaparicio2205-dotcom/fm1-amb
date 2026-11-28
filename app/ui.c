@@ -891,11 +891,16 @@ static void draw_main(void)
     if (vis.intro && now - vis.intro_t < INTRO_MS)
         draw_intro(now - vis.intro_t);
     else {
+        uint32_t t0 = plat_ticks24(), dt;
         vis.intro = 0;
         if (ui.view >= NVIEWS)
             draw_module();
         else
             draw_scene();
+        dt = plat_ticks24() - t0;                /* the drawing's cost (the emulator gate reads it) */
+        hl_diag.draw_avg = (hl_diag.draw_avg * 15u + dt) / 16u;
+        if (dt > hl_diag.draw_max && now > 5000u)
+            hl_diag.draw_max = dt;
         if (ui.view == V_SETUP)
             draw_diag();
     }

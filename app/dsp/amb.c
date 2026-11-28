@@ -640,10 +640,10 @@ static struct {
     uint8_t midi_note, rest;                    /* rest: sitting this chord out */
 } bass = {.sw = 1.0f};
 static float bass_vol, glide_k = 1.0f / (0.25f * EN_SR);      /* glide_k: 1 / the glide's time in samples */
-static inline float softclip(float x)            /* tanh's shape (a Pade), 1 at |x| >= 3 */
+static inline float softclip(float x)            /* a cubic soft clip: x - 4x^3/27, 1 at |x| >= 1.5 (no division) */
 {
-    x = fm_clampf(x, -3.0f, 3.0f);
-    return x * (27.0f + x * x) / (27.0f + 9.0f * x * x);
+    x = fm_clampf(x, -1.5f, 1.5f);
+    return x * (1.0f - 0.148148f * x * x);
 }
 
 /* ----------------------------------------------------------------- bells --- */
@@ -1968,7 +1968,7 @@ static void render_bells(uint32_t n)
     const float g = bell_vol * 0.62f, arate = 0.0004f + 0.0056f * fm_minf(btone * 2.0f, 1.0f);
     for (i = 0; i < NBELL; i++) {
         bell_t *v = &bell[i];
-        float cph = v->cph, mph = v->mph, amp = v->amp, idx = v->idx, att = v->att;
+        float cph = v->cph, mph = v->mph, amp = v->amp, idx = v->idx, att = v->att, rs = v->rs;
         uint32_t j = 0;
         if (!v->on)
             continue;
@@ -1986,7 +1986,7 @@ static void render_bells(uint32_t n)
             x = sine(p) * amp * att * g;
             mixl[j] += x * v->gl;
             mixr[j] += x * v->gr;
-            rsend[j] += x * v->rs;
+            rsend[j] += x * rs;
             esend[j] += x * 0.85f;
             cph += v->cinc;
             mph += v->minc;
@@ -2199,7 +2199,7 @@ static void render_drums(uint32_t n)
 
 /* ------------------------------------------------------ v2: the master and LIVE --- */
 /* The master (FX's second layer): a high-pass and a low-pass (TPT state-variable filters, Zavalishin), their
- * resonance (the level brought down as it rises), and a drive (a soft clip, its makeup gain^-3/4: its output
+ * resonance (the level brought down as it rises), and a drive (a soft clip, its makeup gain^-0.9: its output
  * never reaches the limiter's knee). LIVE (FX's third): a repeat on the grid, a tape stop, a wash into the plate and
  * a DJ filter (it moves the master's two). Each is skipped while it is at rest: the render is then today's, sample
  * for sample. */
@@ -2268,7 +2268,7 @@ static void master_chunk(uint32_t n)             /* once a chunk: the targets gl
         m_don = 0;
     } else {
         m_don = 1;
-        m_mk = fm_powf(m_dr, -0.75f);           /* the small signal up by at most 4.5 dB, the clip at 0.21 */
+        m_mk = fm_powf(m_dr, -0.9f);            /* level near the piece's own, the clip's ceiling 0.15 */
     }
     wash_s += ((float)par[P_WASH] * 0.01f - wash_s) * fm_minf((float)n * (1.0f / (0.08f * EN_SR)), 1.0f);
     if (par[P_WASH] == 0 && wash_s < 0.001f)
@@ -2326,11 +2326,16 @@ static inline void rb_read(const rbuf_t *r, float at, float *l, float *x)   /* a
 {
     int i0, i1;
     float f;
-    while (at < 0.0f)
+    if (at < 0.0f)
+        at += (float)r->n;
+    if (at < 0.0f)
         at += (float)r->n;
     i0 = (int)at;
     f = at - (float)i0;
-    i0 %= r->n;
+    if (i0 >= r->n)
+        i0 -= r->n;
+    if (i0 >= r->n || i0 < 0)
+        i0 = 0;
     i1 = i0 + 1 < r->n ? i0 + 1 : 0;
     *l = ((float)r->b[2 * i0] + ((float)r->b[2 * i1] - (float)r->b[2 * i0]) * f) * (1.0f / 12000.0f);
     *x = ((float)r->b[2 * i0 + 1] + ((float)r->b[2 * i1 + 1] - (float)r->b[2 * i0 + 1]) * f) * (1.0f / 12000.0f);
@@ -2739,6 +2744,34 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
     render_drums(n);
     render_room(n);
     PROF(3);
+    live = tstop.on || rep.st == REP_REC || rep.st == REP_LOOP;
+    cuts = cut.type != CUT_NONE || cut.mix > 0.0f || cut.g != 1.0f || cuts_buffered();
+    mst = m_hon || m_lon || m_don;
+    if (!live && !cuts && !mst && wash_s <= 0.0f) {   /* nothing of v2 playing: the eras' one pass, as it was */
+        for (j = 0; j < n; j++) {
+            float wl, wr, l, r, el, er, xl, xr;
+            echoes(esend[j] * eg, &el, &er, &xl, &xr);
+            reverb((rsend[j] * rg + (el + er + xl + xr) * 0.35f * rev_send) * 0.8f, &wl, &wr);
+            l = (mixl[j] + 0.75f * el + 0.3f * xl + 1.3f * wl) * 0.36f * gain * trim;
+            r = (mixr[j] + 0.75f * er + 0.3f * xr + 1.3f * wr) * 0.36f * gain * trim;
+#ifdef EN_HOST
+            {
+                float al = fm_fabsf(l), ar = fm_fabsf(r);
+                en_host.pre_max = fm_maxf(en_host.pre_max, fm_maxf(al, ar));
+                en_host.sat += (al > 1.0f) + (ar > 1.0f);
+                en_host.nonfinite += !(al <= 1e30f) + !(ar <= 1e30f);
+                en_host.denorm += (al > 0.0f && al < 1.1754944e-38f) + (ar > 0.0f && ar < 1.1754944e-38f);
+            }
+#endif
+            out[2 * j] = (int32_t)(fm_tanhf(l) * 8300000.0f);
+            out[2 * j + 1] = (int32_t)(fm_tanhf(r) * 8300000.0f);
+        }
+#ifdef EN_HOST
+        en_host.frames += n;
+#endif
+        PROF(4);
+        return;
+    }
     if (wash_s > 0.0f) {                         /* Wash: the whole mix into the plate, the dry giving way */
         const float wi = wash_s * 0.07f, wd = 1.0f - 0.55f * wash_s, wo = 0.36f * (1.0f - 0.4f * wash_s);   /* wo: the
                                                   * level kept as the plate builds */
@@ -2759,9 +2792,6 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
         }
     }
     PROF(4);
-    live = tstop.on || rep.st == REP_REC || rep.st == REP_LOOP;
-    cuts = cut.type != CUT_NONE || cut.mix > 0.0f || cut.g != 1.0f || cuts_buffered();
-    mst = m_hon || m_lon || m_don;
     for (j = 0; j < n; j++) {
         float l = mixl[j], r = mixr[j];
         if (live)
