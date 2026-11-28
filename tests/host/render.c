@@ -7,7 +7,7 @@
  * fundamental, the bass's attack and sustain, and how alike the pulse's bars are. Also the engine's host CPU time.
  *
  *   render PIECE SECONDS [--wav OUT.wav] [--solo pad|bells|bass|pulse] [--mode M] [--master Q12] [--json OUT.json]
- *          [--set P=V ...]   (parameter P, amb.h's P_*, at V)
+ *          [--set P=V ...] [--at T:P=V ...] [--cuts-off]   (parameter P, amb.h's P_*, at V; --at: from T seconds on)
  *
  * The metrics go to stdout (and OUT.json) as one JSON object. tools/render_all.sh runs every piece; tools/metrics.py
  * makes the table and checks the targets (docs/ERA_BIBLE.md, Acceptance). */
@@ -120,7 +120,8 @@ static double band_db(double lo, double hi, double tot)
 
 int main(int argc, char **argv)
 {
-    int piece, mode = -1, solo = -1, i, master = 1024, a, nset = 0, set_p[16], set_v[16];
+    int piece, mode = -1, solo = -1, i, master = 1024, a, nset = 0, set_p[16], set_v[16], nat = 0, at_p[256], at_v[256];
+    long at_f[256];
     double secs;
     const char *wav = 0, *json = 0;
     FILE *wf = 0, *jf = 0;
@@ -154,6 +155,16 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[a], "--set") && a + 1 < argc && nset < 16) {   /* --set P=V: parameter P (amb.h) */
             set_p[nset] = atoi(argv[++a]);
             set_v[nset++] = atoi(strchr(argv[a], '=') ? strchr(argv[a], '=') + 1 : "0");
+        } else if (!strcmp(argv[a], "--cuts-off") && nset < 16) {   /* the era's cuts off (the null test) */
+            set_p[nset] = P_CUTS;
+            set_v[nset++] = 0;
+        } else if (!strcmp(argv[a], "--at") && a + 1 < argc && nat < 256) {   /* --at T:P=V: at T seconds, P to V */
+            const char *t = argv[++a], *c = strchr(t, ':'), *e = strchr(t, '=');
+            if (c && e) {
+                at_f[nat] = (long)(atof(t) * SR);
+                at_p[nat] = atoi(c + 1);
+                at_v[nat++] = atoi(e + 1);
+            }
         } else if (!strcmp(argv[a], "--solo") && a + 1 < argc) {
             const char *s = argv[++a];
             for (i = 0; i < 4; i++)
@@ -205,6 +216,9 @@ int main(int argc, char **argv)
     while (done < frames) {
         int n = 256, j;
         clock_t t0 = clock();
+        for (j = 0; j < nat; j++)
+            if (at_f[j] >= done && at_f[j] < done + n)
+                en_set(at_p[j], at_v[j]);
         en_render(buf, (uint32_t)n, (uint32_t)master);
         {
             uint32_t s2 = en_chord_root;
@@ -416,6 +430,20 @@ int main(int argc, char **argv)
         }
     }
 
+    /* the era's cuts (v2): how many, off the grid, and how alike a bar's cuts are to the bar before (within the eight
+     * bars a pattern holds; bars with no cut on either side left out) */
+    double cut_rep = -1.0;
+    {
+        uint32_t b, same = 0, pairs = 0;
+        for (b = 1; b < en_host.nbars && b < 1024u; b++) {
+            if (!(b & 7u) || (!en_host.bar_cuts[b] && !en_host.bar_cuts[b - 1]))
+                continue;
+            pairs++;
+            same += en_host.bar_cuts[b] == en_host.bar_cuts[b - 1];
+        }
+        if (pairs)
+            cut_rep = (double)same / (double)pairs;
+    }
     {
         double rt = (double)(c1 - c0) / CLOCKS_PER_SEC, et = eng / CLOCKS_PER_SEC;
         char out[4096];
@@ -430,6 +458,7 @@ int main(int argc, char **argv)
             " \"kick_hz\": %.1f, \"bass_attack_min_s\": %.2f, \"bass_attack_med_s\": %.2f, \"bass_sustain_2s\": %.2f,"
             " \"bass_rises\": %d,\n"
             " \"bar_similarity\": %.4f, \"bars\": %d,\n"
+            " \"cuts\": %u, \"cuts_off_grid\": %u, \"cuts_bar_repeat\": %.3f, \"cuts_set\": %d,\n"
             " \"engine_cpu_pct_host\": %.3f, \"wall_s\": %.2f}\n",
             piece, en_piece_name(piece), solo >= 0 ? LAYER[solo] : "mix", par[P_MODE], secs, master,
             20.0 * log10(peak + 1e-12), 20.0 * log10(tpeak + 1e-12), fin(lufs), 10.0 * log10(sq / (double)done + 1e-30),
@@ -437,7 +466,7 @@ int main(int argc, char **argv)
             (double)en_host.sat / (double)(2 * done), en_host.nonfinite, en_host.denorm, cen,
             band_db(20, 45, tot), band_db(45, 250, tot), band_db(250, 2000, tot), band_db(2000, 6000, tot),
             band_db(6000, 16000, tot), fin(harsh_db), fin(harsh_rel), harsh_f, harsh_n, fin(kick_f), att_min, att_med, fin(sus_med),
-            rises, fin(bar_sim), nbars, 100.0 * et / secs, rt);
+            rises, fin(bar_sim), nbars, en_host.cuts, en_host.cuts_off_grid, cut_rep, par[P_CUTS], 100.0 * et / secs, rt);
         fwrite(out, 1, (size_t)n, stdout);
         if (json && (jf = fopen(json, "w")) != 0) {
             fwrite(out, 1, (size_t)n, jf);

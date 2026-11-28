@@ -30,7 +30,7 @@ wait 300
 # SELECT turns the pages (Setup, then Colour)
 turn SELECT 1
 wait 300
-said Colour page: Chorus 20, Phaser 0, Glitch 70, Room 0
+said Colour page: Chorus 20, Phaser 0, Cuts 45, Room 0
 spin K2 5
 wait 300
 said Phaser 5

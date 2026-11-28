@@ -1,0 +1,87 @@
+# v2's layers: the button of the page you are on goes to its next layer, and round; another page's button and
+# SELECT land on layer A; a held button's card is its layer's; HOME + SELECT stays the tempo
+wait 2000
+expect view 0
+tap HOME
+expect view 8
+shot mixer.png
+tap HOME
+expect view 0
+tap FX
+expect view 5
+tap FX
+expect view 13
+shot master.png
+tap FX
+expect view 14
+shot live.png
+tap FX
+expect view 5
+tap ENV
+expect view 1
+tap ENV
+expect view 9
+shot pad_texture.png
+# another page's button: its layer A
+tap ARP
+expect view 2
+tap ARP
+expect view 10
+shot bell_texture.png
+# SELECT: the next page's layer A
+turn SELECT 1
+expect view 3
+tap LFO
+expect view 11
+shot bass_texture.png
+tap SEQ
+expect view 4
+tap SEQ
+expect view 12
+shot drum_texture.png
+# one layer: Setup and Colour stay
+tap GLO
+expect view 6
+tap GLO
+expect view 6
+tap SEL
+expect view 7
+tap SEL
+expect view 7
+# a held button on a layer: that layer's card, and nothing else
+tap ENV
+tap ENV
+expect view 9
+press ENV
+wait 1000
+shot help_pad_texture.png
+release ENV
+wait 200
+expect view 9
+# the mixer's faders are the layers' levels themselves (Monochrome: Pad 60)
+tap HOME
+tap HOME
+expect view 8
+spin K1 -5
+expect par0 55
+tap ENV
+expect view 1
+expect par0 55
+# HOME + SELECT on the mixer: the tempo, and HOME's release does not turn the layer
+tap HOME
+tap HOME
+expect view 8
+press HOME
+turn SELECT 2 100
+release HOME
+expect par18 66
+expect view 8
+# the bell texture's Stutter is the bells' stutter (P_GLITCH); Colour's third knob the era's Cuts
+tap ARP
+tap ARP
+spin K3 4
+expect par30 4
+# (Monochrome's Cuts are 10)
+tap SEL
+spin K3 7
+expect par52 17

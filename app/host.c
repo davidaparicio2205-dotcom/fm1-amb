@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Charles Vestal
- * Copyright (C) 2026 David (davidaparicio2205-dotcom): storev4, fps */
+ * Copyright (C) 2026 David (davidaparicio2205-dotcom): storev4, storev5, fps, layer */
 /* AMB-1 in fm1-base's host simulator (host/plat_host.c, which includes app.c and so this): AMB-1's checks for
  * "expect", its command, a reboot and the screen reader's dump.
  *
@@ -82,6 +82,25 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
             o.v3.pool = proj.pool, o.v3.leds = proj.leds, o.v3.piece = proj.piece;
         }
         plat_store_save(OBJ_PROJ, &o, v4 ? sizeof o.v4 : sizeof o.v3);
+        return 1;
+    }
+    if (!strcmp(cmd, "storev5")) {               /* storev5 N: the project as the eras before v2 left it (format 5), its
+                                                  * Pad at N and some of v2's settings turned (they are not in it) */
+        static project_v5_t o;
+        int k, i;
+        memset(&o, 0, sizeof o);
+        o.magic = PROJ_MAGIC;
+        o.format = 5u;
+        for (k = 0; k < V5_NPARAMS; k++)
+            o.par[k] = proj.par[k];
+        o.par[P_PAD] = (int16_t)atoi(a);
+        o.pool = proj.pool, o.leds = proj.leds, o.piece = proj.piece;
+        for (i = 0; i < NPIECES; i++) {
+            for (k = 0; k < V5_NPARAMS; k++)
+                o.slot[i].par[k] = i == proj.piece ? o.par[k] : proj.slot[i].par[k];
+            o.slot[i].pool = i == proj.piece ? proj.pool : proj.slot[i].pool;
+        }
+        plat_store_save(OBJ_PROJ, &o, sizeof o);
         return 1;
     }
     return 0;

@@ -298,6 +298,49 @@ int main(void)
         en_play(1);
     }
 
+    /* v2: the master, LIVE and the textures at their extremes, and every switch between: finite, no denormals, the limiter never held
+     * past its knee for long. (At rest, nothing of them in the render: tools/null_test.sh, the whole render against the
+     * eras before v2, sample for sample.) */
+    {
+        static const int X[][3] = {   /* parameter, value, seconds */
+            {P_HPF, 100, 3}, {P_RES, 100, 2}, {P_LPF, 0, 3}, {P_DRIVE, 100, 3}, {P_LPF, 100, 1}, {P_HPF, 0, 1},
+            {P_REPEAT, 3, 3}, {P_REPEAT, 4, 2}, {P_REPEAT, 1, 4}, {P_REPEAT, 2, 3}, {P_REPEAT, 0, 2},
+            {P_TSTOP, 100, 4}, {P_TSTOP, 30, 2}, {P_TSTOP, 0, 2}, {P_WASH, 100, 8}, {P_WASH, 0, 2},
+            {P_DJF, -50, 3}, {P_DJF, 50, 3}, {P_DJF, 0, 1}, {P_DRIVE, 0, 2}, {P_RES, 20, 1},
+            /* the textures (phase 2) */
+            {P_PCUT, 50, 2}, {P_PWIDTH, 100, 1}, {P_AIR, 100, 3}, {P_PATK, -50, 3}, {P_PATK, 50, 3}, {P_PCUT, -50, 2},
+            {P_PWIDTH, 0, 1}, {P_BDECAY, 50, 2}, {P_METAL, 100, 3}, {P_SPREAD, 100, 1}, {P_SPREAD, 0, 1},
+            {P_BDECAY, -50, 2}, {P_BDRIVE, 100, 3}, {P_BCUT, 0, 2}, {P_BSUB, 50, 1}, {P_BGRAIN, 100, 3},
+            {P_BSUB, -50, 1}, {P_KICK, 50, 2}, {P_KICK, -50, 2}, {P_SNARE, 50, 2}, {P_SNARE, -50, 2},
+            {P_HATDEC, 50, 2}, {P_HATDEC, -50, 2}, {P_CRUSH, 100, 3}, {P_CRUSH, 30, 2},
+            /* the era's cuts (phase 3), and LIVE taking the cut buffer from them */
+            {P_CUTS, 100, 8}, {P_REPEAT, 3, 2}, {P_REPEAT, 0, 2}, {P_TSTOP, 60, 2}, {P_TSTOP, 0, 2}, {P_CUTS, 0, 1}};
+        int16_t pp[P_NPARAMS];
+        uint16_t pl;
+        int pc, k;
+        for (pc = 0; pc < EN_NPIECES; pc += 2) {   /* one piece an era */
+            en_init();
+            en_piece(pc, pp, &pl);
+            for (i = 0; i < P_NPARAMS; i++)
+                en_set(i, pp[i]);
+            en_pool(pl);
+            en_regrow();
+            en_play(1);
+            memset(&en_host, 0, sizeof en_host);
+            bad = 0;
+            run(2.0f);
+            for (k = 0; k < (int)(sizeof X / sizeof X[0]); k++) {
+                en_set(X[k][0], X[k][1]);
+                run((float)X[k][2]);
+            }
+            CHECK(!bad && !en_host.nonfinite, "v2 extremes, piece %d: not finite", pc);
+            CHECK(!en_host.denorm, "v2 extremes, piece %d: %u denormals", pc, en_host.denorm);
+            CHECK(en_host.sat < 44100u / 10u, "v2 extremes, piece %d: the limiter past its knee %u samples", pc,
+                  en_host.sat);
+        }
+        en_init();
+    }
+
     /* stop: the tails die away */
     for (i = 0; i < P_NPARAMS; i++)
         en_set(i, en_param_info(i)->def);

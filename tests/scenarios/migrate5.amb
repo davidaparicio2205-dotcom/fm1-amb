@@ -1,0 +1,32 @@
+# a project of format 5 (the eras before v2) is kept whole: every piece as it was left, the piece playing; v2's
+# settings (the master, the textures, the cuts) take each piece's recipe
+wait 300
+turn PRESET 3
+expect piece 3
+tap ENV
+spin K2 5
+expect par13 75
+storev5 33
+reboot
+wait 300
+expect piece 3
+expect par0 33
+expect par13 75
+expect par33 0
+expect par34 100
+expect par38 50
+expect par53 1
+# the era's cuts: the piece's own (Neon Fog: 10)
+expect par52 10
+# the other pieces: as they were left
+turn PRESET -3
+expect piece 0
+expect par0 60
+# saved again: format 6, the same
+tap SAVE
+reboot
+wait 300
+expect piece 0
+expect par0 60
+turn PRESET 3
+expect par0 33

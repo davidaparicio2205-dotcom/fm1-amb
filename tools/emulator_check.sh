@@ -10,6 +10,11 @@
 #      audio frames played (FM1_BENCH_JSON: a gap would show as frames missing against the time)
 #   3. every ALGORITHM mode and every page on every era (frames), no halt
 #   4. a save: a piece picked and a setting turned, SAVE, then a new run on the same flash: the piece comes back
+#   5. (v2) every piece for MINUTES at its WORST: the master's filters open and resonant, the low-pass swept the whole
+#      time, the drive and the wash full, the DJ filter moving, every texture at its costliest, the era's cuts at 100,
+#      LIVE's repeat and tape stop played in turn (tools/emu_worst.py writes the keys)
+# Each run's RAM at its end is read (tools/emu_diag.py): the audio load now and at its worst, the xruns, the frame
+# rate now and its lowest, the render's parts at their worst.
 # Results: OUTDIR/results.txt and the frames (PPM; tools/emulator_frames.py makes PNGs and sheets).
 set -eu
 PKG="$1"
@@ -17,6 +22,8 @@ LIVE="$2"
 OUT="$3"
 MIN="${4:-5}"
 MS=$((MIN * 60000))
+PY="${PYTHON:-python3}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$OUT"
 RES="$OUT/results.txt"
 : > "$RES"
@@ -26,14 +33,17 @@ run() {   # run NAME MS KEYS FRAME_MS: --bench at 120 MHz with KEYS, the panel a
     mkdir -p "$OUT/$name"
     if [ "$fms" -gt 0 ]; then
         env FM1_BENCH_KEYS="$keys" FM1_BENCH_JSON="$OUT/$name/bench.json" FM1_BENCH_PANEL="$OUT/$name/end.ppm" \
-            FM1_BENCH_FRAMES="$OUT/$name/frames,$fms" \
+            FM1_BENCH_FRAMES="$OUT/$name/frames,$fms" FM1_DUMPRAM="$OUT/$name/ram.bin" \
             "$LIVE" --fwsc "$PKG" --mhz 120 --bench "$ms" > "$OUT/$name/log.txt" 2>&1 || echo "$name: fm1-live exit $?" >> "$RES"
         rm -f "$OUT/$name/frames/audio.raw"
     else
         env FM1_BENCH_KEYS="$keys" FM1_BENCH_JSON="$OUT/$name/bench.json" FM1_BENCH_PANEL="$OUT/$name/end.ppm" \
+            FM1_DUMPRAM="$OUT/$name/ram.bin" \
             "$LIVE" --fwsc "$PKG" --mhz 120 --bench "$ms" > "$OUT/$name/log.txt" 2>&1 || echo "$name: fm1-live exit $?" >> "$RES"
     fi
     echo "$name: $(tr -d '\n' < "$OUT/$name/bench.json" 2>/dev/null || echo 'no bench.json')" >> "$RES"
+    echo "$name diag: $("$PY" "$HERE/emu_diag.py" "$OUT/$name/ram.bin" 2>/dev/null || echo 'no diag')" >> "$RES"
+    rm -f "$OUT/$name/ram.bin"
 }
 # 1. the boot, frame by frame (every 100 ms for 4 s)
 run boot 4000 "3900:HOME,4050:HOME^" 200
@@ -71,4 +81,11 @@ env FM1_BENCH_KEYS="2500:ARP,2650:ARP^" FM1_BENCH_PANEL="$OUT/save2/end.ppm" \
     "$LIVE" --fwsc "$PKG" --mhz 120 --flash "$OUT/flash.bin" --bench 4000 > "$OUT/save2/log.txt" 2>&1 \
     || echo "save2: exit $?" >> "$RES"
 echo "save/restore: see save1/end.ppm (Neon Fog, Bells level 37) and save2/end.ppm (after a new boot)" >> "$RES"
+# 5. every piece at its worst (v2), on the Setup page at the end (its numbers on the panel too)
+p=0
+while [ $p -lt 8 ]; do
+    "$PY" "$HERE/emu_worst.py" $p "$MS" > "$OUT/worst$p.keys"
+    run "worst$p" $((MS + 4000)) "@$OUT/worst$p.keys" 0
+    p=$((p + 1))
+done
 cat "$RES"

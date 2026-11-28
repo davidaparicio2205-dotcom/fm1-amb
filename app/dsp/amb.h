@@ -58,8 +58,18 @@ enum {
     P_CHORUS, P_PHASER, P_GLITCH, P_ROOM,             /* colour: the pad's chorus and phaser, the bells' stutter, the
                                                        * snare's gated room */
     P_TRIM,                                           /* the piece's output level, dB (the recipe's; on no page) */
+    /* v2 (format 6): every default sounds as before (bypassed, or an offset of 0) */
+    P_HPF, P_LPF, P_RES, P_DRIVE,                     /* the master: high-pass, low-pass, their resonance, drive */
+    P_PCUT, P_PWIDTH, P_AIR, P_PATK,                  /* pad texture: cutoff, width, air, attack */
+    P_BDECAY, P_METAL, P_SPREAD,                      /* bell texture (its third knob is P_GLITCH: the stutter) */
+    P_BDRIVE, P_BCUT, P_BSUB, P_BGRAIN,               /* bass texture */
+    P_KICK, P_SNARE, P_HATDEC, P_CRUSH,               /* drum texture */
+    P_CUTS, P_CUTSTYLE,                               /* the era's cuts: how many; whose (the recipe's: on no page) */
+    P_REPEAT, P_TSTOP, P_WASH, P_DJF,                 /* LIVE: never kept, neutral at a piece change and at boot */
     P_NPARAMS
 };
+#define P_LIVE0 P_REPEAT                              /* the first of LIVE's */
+static inline int en_param_live(int p) { return p >= P_LIVE0 && p < P_NPARAMS; }
 typedef struct {
     const char *name;
     int16_t lo, hi, def;
@@ -105,6 +115,18 @@ extern volatile float en_arc;                  /* the arc, -1 sparse .. +1 full 
 extern volatile uint8_t en_pulse_rest;         /* the pulse is sitting a few bars out */
 extern volatile uint8_t en_pad_note[EN_NPAD];  /* the note each voice sings now (MIDI) */
 extern volatile float en_pad_amp[EN_NPAD];     /* and how loud */
+extern volatile float en_meter[4];             /* the layers' levels now (pad, bells, bass, pulse), 0..~1, for the mixer */
+extern volatile uint8_t en_rep_slice, en_rep_n;/* LIVE's repeat: the slice playing (0..n-1) of n, 0 n: none */
+extern volatile float en_tape_speed;           /* LIVE's tape stop: 1 running .. 0 stopped */
+extern volatile uint8_t en_guard;              /* the CPU guard: how many of v2's costs are set aside now (0..8) */
+/* the render's cost by part, in ticks of en_ticks (the device's plat_ticks24): the last render's, and the largest since
+ * en_prof_reset; parts: pad, bass, bells, drums (and the room), space (echo, plate), master and LIVE, cuts. */
+#define EN_NPROF 7
+extern uint32_t (*en_ticks)(void);             /* 0: not measured (the host) */
+extern volatile uint32_t en_prof_last[EN_NPROF], en_prof_max[EN_NPROF];
+void en_prof_reset(void);
+/* the master's filters as they are now (gliding, the DJ filter in them): Hz, 0 when off; and their Q (for the screen) */
+void en_master_state(float *hp_hz, float *lp_hz, float *q);
 
 /* the pure parts, for the tests and the screen */
 uint32_t en_euclid(int k, int n, int rot);     /* Bjorklund's pattern, as a bitmask (bit 0 = step 0) */
@@ -127,6 +149,10 @@ void en_piece(int i, int16_t *par, uint16_t *pool);
 typedef struct {
     float pre_max;                               /* the largest |x| into the tanh */
     uint32_t sat, nonfinite, denorm;             /* samples past 1.0 into it (deep in its knee); NaN or inf; subnormal */
+    /* the era's cuts (tools/metrics.py, "cuts on the grid"): how many, how many started off the grid (by more than 1 ms
+     * from a 32nd), and, a bar each (to 1024 bars), the 32nds of the bar where a cut started */
+    uint32_t frames, cuts, cuts_off_grid, nbars;
+    uint32_t bar_cuts[1024];
 } en_host_stats_t;
 extern en_host_stats_t en_host;
 #endif

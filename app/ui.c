@@ -17,12 +17,23 @@
 #include "fastmath.h"
 
 /* the pages, one a layer (a button each); SELECT steps through them in this order */
-enum { V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SETUP, V_COLOUR, NVIEWS };
-static const char *const VIEW_NAME[NVIEWS] = {"Garden", "Pad", "Bells", "Bass", "Pulse", "Space", "Setup", "Colour"};
+/* the pages: eight a button's (its first layer, A), then the layers behind them (v2): pressing the button of the page
+ * you are on goes to its next layer, and back round; another page's button, or SELECT, always lands on layer A */
+enum { V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SETUP, V_COLOUR, NVIEWS,
+       V_MIXER = NVIEWS, V_PADTX, V_BELLTX, V_BASSTX, V_DRUMTX, V_MASTER, V_LIVE, NPAGES };
+static const char *const VIEW_NAME[NPAGES] = {"Garden", "Pad", "Bells", "Bass", "Pulse", "Space", "Setup", "Colour",
+                                              "Mixer", "Pad texture", "Bell texture", "Bass texture", "Drum texture",
+                                              "Master", "Live"};
 static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_ENV, B_ARP, B_LFO, B_SEQ, B_FX, B_GLO, B_SEL};
+static const uint8_t PAGE_BASE[NPAGES] = {V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SETUP, V_COLOUR,
+                                          V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SPACE};
+static const uint8_t PAGE_LAYER[NPAGES] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2};
+static const uint8_t PAGE_NEXT[NPAGES] = {V_MIXER, V_PADTX, V_BELLTX, V_BASSTX, V_DRUMTX, V_MASTER, V_SETUP, V_COLOUR,
+                                          V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_LIVE, V_SPACE};
+static int page_layers(int base) { return base == V_SPACE ? 3 : base == V_SETUP || base == V_COLOUR ? 1 : 2; }
 /* the four knobs of each page: a parameter, or one of these; and what the knob is called there */
 enum { K_LEDS = 100, K_CPU, K_NONE };
-static const uint8_t VIEW_KNOB[NVIEWS][4] = {
+static const uint8_t VIEW_KNOB[NPAGES][4] = {
     {P_TEMPO, P_EVOLVE, P_MOTION, P_DRIFT},
     {P_PAD, P_SWELL, P_BRIGHT, P_PADTONE},
     {P_BELLS, P_DENSITY, P_BTONE, P_BOCT},
@@ -30,9 +41,16 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {P_PULSE, P_PATTERN, P_SWING, P_HATS},
     {P_ECHO, P_ETIME, P_REVERB, P_SIZE},
     {P_ROOT, P_TUNE, P_MIDI, K_LEDS},
-    {P_CHORUS, P_PHASER, P_GLITCH, P_ROOM},
+    {P_CHORUS, P_PHASER, P_CUTS, P_ROOM},
+    {P_PAD, P_BELLS, P_BASS, P_PULSE},
+    {P_PCUT, P_PWIDTH, P_AIR, P_PATK},
+    {P_BDECAY, P_METAL, P_GLITCH, P_SPREAD},
+    {P_BDRIVE, P_BCUT, P_BSUB, P_BGRAIN},
+    {P_KICK, P_SNARE, P_HATDEC, P_CRUSH},
+    {P_HPF, P_LPF, P_RES, P_DRIVE},
+    {P_REPEAT, P_TSTOP, P_WASH, P_DJF},
 };
-static const char *const KNOB_LABEL[NVIEWS][4] = {
+static const char *const KNOB_LABEL[NPAGES][4] = {
     {"Tempo", "Evolve", "Motion", "Drift"},
     {"Level", "Swell", "Bright", "Voice"},
     {"Level", "Density", "Tone", "Octave"},
@@ -40,7 +58,14 @@ static const char *const KNOB_LABEL[NVIEWS][4] = {
     {"Level", "Pattern", "Swing", "Hats"},
     {"Echo", "Echo time", "Reverb", "Size"},
     {"Root", "Tune", "MIDI out", "Lights"},
-    {"Chorus", "Phaser", "Glitch", "Room"},
+    {"Chorus", "Phaser", "Cuts", "Room"},
+    {"Pad", "Bells", "Bass", "Pulse"},
+    {"Cutoff", "Width", "Air", "Attack"},
+    {"Decay", "Metal", "Stutter", "Spread"},
+    {"Drive", "Cutoff", "Sub", "Grain"},
+    {"Kick", "Snare", "Hat decay", "Crush"},
+    {"HP", "LP", "Res", "Drive"},
+    {"Repeat", "Stop", "Wash", "DJ filter"},
 };
 
 #include "era_palette.h"                 /* the screen's colours: the four eras' (and the morph between them) */
@@ -60,7 +85,7 @@ static struct {
     uint32_t msg_until;
     int8_t touched;                    /* the knob turned last (0..3), shown bright for a moment */
     uint32_t touch_until;
-    uint32_t frame;
+    uint32_t frame, main_t;              /* main_t: when the main band was last drawn */
     uint32_t sig[3];                   /* what each band shows: redrawn when it changes */
 } ui;
 
@@ -200,6 +225,8 @@ static void knob_set(int k, int v)
     if (k < P_NPARAMS) {
         proj.par[k] = (int16_t)v;
         en_set(k, v);
+        if (en_param_live(k))
+            return;                              /* LIVE is played, never kept: nothing to save */
     } else if (k == K_LEDS) {
         proj.leds = (uint8_t)v;
     }
@@ -219,6 +246,9 @@ static int32_t accel(int role, int32_t s, int range)
     if (a > 1)
         dt /= a;                                      /* per detent */
     ui.enc_run[role] = (uint8_t)(dt < 60u ? (ui.enc_run[role] + a > 255u ? 255u : ui.enc_run[role] + a) : a);
+#ifdef PLAT_HOST
+    accel_off = plat_host_exact;                      /* the simulator's "spin": exact, however quick */
+#endif
     if (range <= 24 || accel_off || ui.enc_run[role] < 4u)
         return s;
     m = dt < 12u ? 8u : dt < 25u ? 5u : dt < 45u ? 3u : 1u;
@@ -288,9 +318,13 @@ static void set_view(int v)
 static void button(int b)
 {
     int v;
-    for (v = 0; v < NVIEWS; v++)                 /* a page's button: its page */
+    for (v = 0; v < NVIEWS; v++)                 /* a page's button: its page; again: its next layer */
         if (VIEW_BTN[v] == b) {
-            set_view(v);
+            if (PAGE_BASE[ui.view] == v && page_layers(v) > 1) {
+                set_view(PAGE_NEXT[ui.view]);
+            } else {
+                set_view(v);
+            }
             return;
         }
     switch (b) {
@@ -415,7 +449,7 @@ static void input(void)
                 say("TEMPO", t);
             }
         } else {
-            int v = (int)ui.view + (e > 0 ? 1 : -1);
+            int v = (int)PAGE_BASE[ui.view] + (e > 0 ? 1 : -1);   /* the pages' first layers */
             if (v >= 0 && v < NVIEWS)
                 set_view(v);
         }
@@ -755,6 +789,7 @@ static const char *chord_now(char *nm)          /* the chord's name, as the gard
 }
 
 #include "visuals.c"                     /* the eras' scenes: the main band */
+#include "modules.c"                     /* the layers' pages (the Mixer, the Master, Live, the textures) */
 
 /* a button's card (help_tick): its name, then what it does, in the garden's place. A line starting with a
  * space goes on from the one before (a screen reader joins them: sp_line) */
@@ -763,16 +798,29 @@ static const char *const BTN_LABEL[NB] = {"FX", "SEL", "ENV", "LFO", "EDIT", "GL
                                           "PLAY", "REC", "OCT-", "OCT+"};
 static int help_lines(int b, const char *l[HELP_LINES])
 {
-    int n = 0;
+    int n = 0, layer = (b >= 0 && b < NB && VIEW_BTN[PAGE_BASE[ui.view]] == b) ? PAGE_LAYER[ui.view] : 0;
 #define L(t) (l[n++] = (t))
+    if (layer) {                                 /* the button of the page you are on, at a layer: that layer */
+        switch (ui.view) {
+        case V_MIXER: L("THE MIXER"); L("PAD, BELLS, BASS, PULSE"); L("AGAIN: THE GARDEN"); break;
+        case V_PADTX: L("PAD TEXTURE"); L("CUTOFF, WIDTH, AIR,"); L(" ATTACK"); L("AGAIN: THE PAD"); break;
+        case V_BELLTX: L("BELL TEXTURE"); L("DECAY, METAL, STUTTER,"); L(" SPREAD"); L("AGAIN: THE BELLS"); break;
+        case V_BASSTX: L("BASS TEXTURE"); L("DRIVE, CUTOFF, SUB,"); L(" GRAIN"); L("AGAIN: THE BASS"); break;
+        case V_DRUMTX: L("DRUM TEXTURE"); L("KICK, SNARE, HAT DECAY,"); L(" CRUSH"); L("AGAIN: THE PULSE"); break;
+        case V_MASTER: L("THE MASTER"); L("HIGH-PASS, LOW-PASS,"); L(" RESONANCE, DRIVE"); L("AGAIN: LIVE"); break;
+        case V_LIVE: L("LIVE, NEVER SAVED"); L("REPEAT, STOP, WASH,"); L(" DJ FILTER"); L("AGAIN: THE SPACE"); break;
+        default: break;
+        }
+        return n;
+    }
     switch (b) {
-    case B_HOME: L("THE GARDEN"); L("TEMPO, EVOLVE, MOTION, DRIFT"); L("+ SELECT: TEMPO"); break;
-    case B_ENV: L("THE PAD"); L("LEVEL, SWELL, BRIGHT,"); L("VOICE"); break;
-    case B_ARP: L("THE BELLS"); L("LEVEL, DENSITY, TONE,"); L("OCTAVE"); break;
-    case B_LFO: L("THE BASS"); L("LEVEL, OCTAVE, GLIDE, FIFTH"); break;
-    case B_SEQ: L("THE PULSE"); L("LEVEL, PATTERN, SWING, HATS"); break;
-    case B_SEL: L("COLOUR"); L("CHORUS, PHASER, GLITCH,"); L("ROOM"); break;
-    case B_FX: L("THE SPACE"); L("ECHO, ECHO TIME, REVERB,"); L("SIZE"); break;
+    case B_HOME: L("THE GARDEN"); L("TEMPO, EVOLVE, MOTION, DRIFT"); L("+ SELECT: TEMPO"); L("AGAIN: THE MIXER"); break;
+    case B_ENV: L("THE PAD"); L("LEVEL, SWELL, BRIGHT,"); L(" VOICE"); L("AGAIN: PAD TEXTURE"); break;
+    case B_ARP: L("THE BELLS"); L("LEVEL, DENSITY, TONE,"); L(" OCTAVE"); L("AGAIN: BELL TEXTURE"); break;
+    case B_LFO: L("THE BASS"); L("LEVEL, OCTAVE, GLIDE, FIFTH"); L("AGAIN: BASS TEXTURE"); break;
+    case B_SEQ: L("THE PULSE"); L("LEVEL, PATTERN, SWING, HATS"); L("AGAIN: DRUM TEXTURE"); break;
+    case B_SEL: L("COLOUR"); L("CHORUS, PHASER, CUTS,"); L(" ROOM"); break;
+    case B_FX: L("THE SPACE"); L("ECHO, ECHO TIME, REVERB,"); L(" SIZE"); L("AGAIN: MASTER, LIVE"); break;
     case B_GLO: L("SETUP"); L("ROOT, TUNE, MIDI OUT, LIGHTS"); break;
     case B_EDIT: L("THE NEXT CHORD,"); L("ON THE NEXT BAR"); break;
     case B_REC: L("FREEZE: THE CHORD HOLDS"); L(" AND THE REVERB RINGS ON"); L("AGAIN: THAW"); break;
@@ -825,11 +873,13 @@ static void draw_diag(void)
 static void draw_main(void)
 {
     uint32_t now = plat_ms();
-    if (ui.frame & 1u)                           /* 30 frames a second: the scenes move all the time */
+    if (now - ui.main_t < 30u)                   /* 30 frames a second at most: the scenes move all the time. By the
+                                                  * clock, not every second frame: a slow frame does not cost the next */
         return;
+    ui.main_t = now;
     vis.frames++;
     if (ui.help) {
-        uint32_t h = hash(0x48454C50u, ui.help) ^ vis.sig;
+        uint32_t h = hash(0x48454C50u, ui.help | (uint32_t)ui.view << 8) ^ vis.sig;
         if (h != ui.sig[1]) {
             ui.sig[1] = h;
             cv_begin(240, MAIN_H, K_BG);
@@ -843,8 +893,16 @@ static void draw_main(void)
     if (vis.intro && now - vis.intro_t < INTRO_MS)
         draw_intro(now - vis.intro_t);
     else {
+        uint32_t t0 = plat_ticks24(), dt;
         vis.intro = 0;
-        draw_scene();
+        if (ui.view >= NVIEWS)
+            draw_module();
+        else
+            draw_scene();
+        dt = plat_ticks24() - t0;                /* the drawing's cost (the emulator gate reads it) */
+        hl_diag.draw_avg = (hl_diag.draw_avg * 15u + dt) / 16u;
+        if (dt > hl_diag.draw_max && now > 5000u)
+            hl_diag.draw_max = dt;
         if (ui.view == V_SETUP)
             draw_diag();
     }
@@ -867,21 +925,32 @@ static void draw_knobs(void)
     ui.sig[2] = h;
     cv_begin(240, KNB_H, K_BG);
     {   /* the rule; at its right end, where you are: the page, then the dots */
-        char t[12];
+        char t[16];
         int k;
-        int32_t xd = 237 - NVIEWS * 6, xt;
+        int32_t xd = 237 - NVIEWS * 6, xt, nl = page_layers(PAGE_BASE[ui.view]);
         caps(t, VIEW_NAME[ui.view], sizeof t);
-        xt = xd - 5 - text_w(&FONT_XS, t);
+        xt = xd - 5 - text_w(&FONT_XS, t) - (nl > 1 ? nl * 9 + 3 : 0);
         cv_rect(4, 5, xt - 9, 1, K_LINE);
-        cv_text(xt, -1, &FONT_XS, t, K_ACC);
+        xt = cv_text(xt, -1, &FONT_XS, t, K_ACC);
+        if (nl > 1) {                            /* the layers, as a module's tabs: A B (C), the one shown filled */
+            int32_t l;
+            xt += 4;
+            for (l = 0; l < nl; l++) {
+                char c[2] = {(char)('A' + l), 0};
+                int on = l == PAGE_LAYER[ui.view];
+                if (on)
+                    cv_round(xt + l * 9 - 1, 1, 9, 10, 2, K_ACC);
+                text_c(xt + l * 9 + 3, -1, &FONT_XS, c, on ? K_BG : K_DIM);
+            }
+        }
         for (k = 0; k < NVIEWS; k++)
-            cv_round(xd + k * 6, 3, 4, 4, 2, k == ui.view ? K_ACC : K_LINE);
+            cv_round(xd + k * 6, 3, 4, 4, 2, k == PAGE_BASE[ui.view] ? K_ACC : K_LINE);
     }
     for (i = 0; i < 4; i++) {
         int k = VIEW_KNOB[ui.view][i], lo, hi, v, hot = now_touch && ui.touched == (int)i;
         int32_t x = (int32_t)i * 60, cx = x + 30;
         char t[16];
-        uint16_t bg = hot ? K_PANEL : K_BG, fill = hot ? K_ACC : K_PAD;
+        uint16_t bg = hot ? K_PANEL : K_BG, fill = hot ? K_ACC : knob_col((int)i);   /* each knob its colour */
         if (k == K_NONE)
             continue;
         if (i)
@@ -892,6 +961,7 @@ static void draw_knobs(void)
         v = knob_get(k);
         caps(t, KNOB_LABEL[ui.view][i], sizeof t);
         text_c(cx, 12, &FONT_XS, t, hot ? K_TEXT : K_DIM);
+        cv_rect(cx - 8, 24, 16, 1, knob_col((int)i));   /* its colour, under its name (the module's label) */
         if (k != K_CPU && hi - lo < 6) {         /* a switch: its positions as pips */
             int n = hi - lo + 1, j, pw = n > 4 ? 6 : 9, gap = 3, w0 = n * (pw + gap) - gap;
             for (j = 0; j < n; j++)
@@ -908,7 +978,7 @@ static void draw_knobs(void)
 static void leds(void)
 {
     uint32_t b = 0, k = 0, i, ap = pool_abs();
-    b |= 1u << VIEW_BTN[ui.view];
+    b |= 1u << VIEW_BTN[PAGE_BASE[ui.view]];
     if (en_playing)
         b |= 1u << B_PLAY;
     if (en_frozen)
@@ -1266,7 +1336,7 @@ static void speak_dump(void)
     uint8_t keep_ext = en_ext, keep_frozen = en_frozen, keep_rest = en_pulse_rest;
     int v, i, x, lo, hi;
     char t[48];
-    for (v = 0; v < NVIEWS; v++) {
+    for (v = 0; v < NPAGES; v++) {
         ui.view = (uint8_t)v;
         sp_page(0);
         sp_print("SCREEN", sp_buf);
@@ -1305,7 +1375,7 @@ static void speak_dump(void)
     en_ext = keep_ext;
     en_frozen = keep_frozen;
     en_pulse_rest = keep_rest;
-    ui.view = keep_view;
+    ui.view = V_GARDEN;
     for (i = 0; i < NB; i++) {
         const char *l[HELP_LINES];
         if (!help_lines(i, l))
@@ -1314,6 +1384,13 @@ static void speak_dump(void)
         sp_help();
         sp_print("HELP", sp_buf);
     }
+    for (v = NVIEWS; v < NPAGES; v++) {               /* the layers' cards: the page's button, held on that layer */
+        ui.view = (uint8_t)v;
+        ui.help = (uint8_t)(VIEW_BTN[PAGE_BASE[v]] + 1);
+        sp_help();
+        sp_print("HELP", sp_buf);
+    }
+    ui.view = keep_view;
     ui.help = keep_help;
     for (x = 0; x < 12; x++)
         for (i = 0; i < (int)NCHORD_Q; i++) {
