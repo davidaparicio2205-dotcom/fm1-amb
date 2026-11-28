@@ -698,7 +698,8 @@ static volatile struct {
     uint32_t cpu_now, cpu_max, xruns, fps, fps_min, view, prof_max[EN_NPROF], prof_last[EN_NPROF];
     uint32_t draw_avg, draw_max, ui_fps;         /* the main band's drawing (ticks, smoothed / at worst), UI frames a s */
     uint32_t guard, guard_max;                   /* the CPU guard's steps now, and at most */
-} hl_diag = {{'H', 'L', 'D', 'I', 'A', 'G', '0', '1'}, 0, 0, 0, 0, 999, 0, {0}, {0}, 0, 0, 0, 0, 0};
+    uint32_t cpu_sum, cpu_n;                     /* (v2.1) the audio load's average since 5 s after the start */
+} hl_diag = {{'H', 'L', 'D', 'I', 'A', 'G', '0', '1'}, 0, 0, 0, 0, 999, 0, {0}, {0}, 0, 0, 0, 0, 0, 0, 0};
 static uint32_t ui_frames;
 
 static void vis_tick(void)                       /* once a frame: the breath, the frame rate */
@@ -722,6 +723,10 @@ static void vis_tick(void)                       /* once a frame: the breath, th
     if (en_guard > hl_diag.guard_max)
         hl_diag.guard_max = en_guard;
     hl_diag.cpu_now = plat_cpu_pct();
+    if (now > 5000u) {
+        hl_diag.cpu_sum += plat_cpu_pct();
+        hl_diag.cpu_n++;
+    }
     hl_diag.cpu_max = vis.cpu_max;
     hl_diag.xruns = plat_xruns();
     hl_diag.fps = vis.fps;

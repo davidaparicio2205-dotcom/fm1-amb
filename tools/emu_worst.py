@@ -7,8 +7,8 @@ piece played for MS ms with everything new at its costliest:
   the textures: the pad's Air, the bass's Drive, Cutoff and Grain, the drums' Crush, all full (the bells' Stutter
   is the eras' Glitch, not new: it stays at the recipe's)
   the era's cuts at 100 (Colour's third knob)
-  LIVE: wash 100, the DJ filter swept the whole time, and in turn: a 1/16 repeat, a 1/4 repeat (the tape borrowed),
-  the tape stop to standstill and back
+  LIVE: wash 100, the DJ filter swept the whole time, and its keys held in turn (v2.1): every repeat, the stops, every
+  variation, a few seconds each
 
 and the Setup page for its last seconds (its foot shows the audio load and the frame rate).
 Knob steps are sent one at a time, 160 ms apart, so the panel's acceleration never multiplies them.
@@ -60,22 +60,17 @@ tap("SEL"); at(300, "e4:+100")
 tap("FX"); tap("FX"); tap("FX")
 at(300, "e4:+100")
 end = 2500 + ms - 6000
+# (v2.1) LIVE is played on the keys, held: each in turn for a few seconds, the DJ filter swept meanwhile
+KEYS = ["F3", "A3", "D4", "A#3", "G3", "C4", "F#3", "C#4", "E4", "D#4", "B3", "G#3"]
 cycle = 0
 while t < end:
-    k = cycle % 4
-    if k == 0:
-        steps("e2", 3, 160)          # repeat 1/16 (the cut buffer)
-    elif k == 1:
-        steps("e2", -2, 160)         # repeat 1/4 (the tape)
-    elif k == 2:
-        steps("e2", -1, 160)         # off; the tape stop to standstill
-        at(200, "e3:+100")
-    else:
-        at(200, "e3:-100")           # running again
-    for i in range(60):              # ~10 s: the DJ filter swept, a step at a time
+    k = KEYS[cycle % len(KEYS)]
+    at(150, f"{k}@100")
+    for i in range(24):              # ~4 s held: the DJ filter swept, a step at a time
         if t >= end:
             break
-        steps("e5", -1 if (i // 15) % 2 == 0 else 1, 160)
+        steps("e5", -1 if (i // 12) % 2 == 0 else 1, 160)
+    at(100, f"{k}^")
     cycle += 1
 if t < end + 2000:
     t = end + 2000

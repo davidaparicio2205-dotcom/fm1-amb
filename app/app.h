@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include "plat.h"
 #include "amb.h"
+#include "diag.h"
 
 #define APP_NAME "HALF-LIGHT"
 #define APP_TAGLINE "four eras of night music"

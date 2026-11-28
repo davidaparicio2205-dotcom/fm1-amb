@@ -953,6 +953,33 @@ static void draw_diag(void)
     NUM(vis.fps);
     CAT(" fps");
     *e = 0;
+#if HL_DIAG
+    {   /* the diagnostics build: the average, the RAM and the stacks left, on a second line */
+        char u[64];
+        e = u;
+        CAT("avg ");
+        NUM(hl_diag.cpu_n ? hl_diag.cpu_sum / hl_diag.cpu_n : 0u);
+        CAT("%  RAM ");
+#ifdef PLAT_HOST
+        NUM(0u);
+#else
+        {
+            extern char _bss_end[];
+            NUM((uint32_t)(0x01C08000u + 96u * 1024u - (uint32_t)_bss_end));
+        }
+#endif
+        CAT(" B  stk ");
+        NUM((uint32_t)(plat_stack_left(PLAT_STK_MAIN) < 0 ? 0 : plat_stack_left(PLAT_STK_MAIN)));
+        CAT("/");
+        NUM((uint32_t)(plat_stack_left(PLAT_STK_IRQ) < 0 ? 0 : plat_stack_left(PLAT_STK_IRQ)));
+        *e = 0;
+        cv_round(4, MAIN_H - 38, 232, 17, 4, K_PANEL);
+        text_c(120, MAIN_H - 38, &FONT_XS, u, K_TEXT);
+        e = t;
+        while (*e)
+            e++;
+    }
+#endif
 #undef CAT
 #undef NUM
     cv_round(4, MAIN_H - 19, 232, 17, 4, K_PANEL);
