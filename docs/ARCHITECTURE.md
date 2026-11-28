@@ -10,14 +10,18 @@ with felucca-bsp inside), the platform for M-VAVE FM-1 apps derived from Leo Kur
 | `app/dsp/amb.c`, `amb.h` | the engine: pad, bells, bass, pulse, echo, plate, chorus, phaser, gated room, the 8 recipes (own unit, `-O2`) |
 | `app/project.c` | the saved project (format 5) and the migration from formats 3 and 4 |
 | `app/ui.c` | input, the header, the knob strip, the help cards, the screen reader |
-| `app/era_palette.h`, `app/visuals.c` | the eras' palettes and scenes (the main band), the intro, the splash |
+| `app/era_palette.h`, `app/visuals.c` | the eras' palettes and scenes (the main band), the intro, the splash, the gate's numbers (`hl_diag`) |
+| `app/modules.c` | v2: the layers' pages (the Mixer, the Master, Live, the textures), each knob's colour |
 | `app/app.c`, `app.h`, `host.c` | the glue to fm1-base's contract, the app's identity, the simulator's checks |
 | `app/fm1.toml` | the build's settings: name `HALFLIGHT`, identity `FM-1_84xx`, USB strings |
 | `tests/host/amb_test.c` | engine unit tests |
 | `tests/host/render.c` | **the offline render harness** (the same `amb.c`, `-DEN_HOST`) |
 | `tests/scenarios/*.amb` | the whole app in fm1-base's simulator (UI, pieces, migration, screen reader) |
 | `tools/render_all.sh`, `tools/metrics.py` | every piece rendered and measured, the targets checked |
-| `tools/capture_visuals.py` | the eras' screens as GIFs, stills and contact sheets (`docs/visuals/`) |
+| `tools/capture_visuals.py` | the eras' screens as GIFs, stills and contact sheets (`docs/visuals/`), the layers' pages in every era |
+| `tools/null_test.sh` | v2 at rest against the eras before v2 (`backup-eras`), sample for sample (in CI) |
+| `tools/ab_renders.sh` | every piece before (A) and after (B) v2, 60 s, into `app/build/ab/` |
+| `tools/emulator_check.sh`, `emu_worst.py`, `emu_diag.py` | the emulator gate: every piece normal and at its worst, the app's numbers read from fm1-live's RAM dump |
 | `.github/workflows/ci.yml` | PR/branch CI: the `.fwsc` from source, every test (blocking), metrics, 30-min stability |
 | `.github/workflows/release.yml` | tag releases through the shared attested builder (zvenson/fm1-build) |
 
@@ -28,6 +32,14 @@ with felucca-bsp inside), the platform for M-VAVE FM-1 apps derived from Leo Kur
   this nothing checked a pull request.
 - The package name and identity changed (`HALFLIGHT`, `FM-1_84`), so the fork and AMB-1 (`FM-1_7`) never collide on
   a device or a hub.
+
+**v2 (format 6).** Each page's button cycles its layers (`ui.c`: `PAGE_BASE`, `PAGE_NEXT`). The engine gained:
+- the master (two TPT SVFs, a cubic soft clip) and LIVE (a grid-locked repeat, a tape stop, a wash, a DJ filter)
+- the textures, guarded by their values
+- the era's cuts
+- a CPU guard that sets v2's costs aside under load
+
+At rest the render is the eras' own single pass, sample for sample (`tools/null_test.sh`).
 
 ## Data flow
 
@@ -43,9 +55,11 @@ flowchart LR
   end
   subgraph audio interrupt [audio ISR: 256 frames, 5.8 ms]
     Q --> DRAIN[drain] --> ENG[pad, bass, bells, drums]
-    ENG --> BUS[pad bus: LP, phaser, chorus] --> MIX
+    ENG --> BUS[pad bus: LP, phaser, chorus, Air, the cuts' gate] --> MIX
     ENG --> ROOM[snare: gated room] --> MIX
-    ENG --> SENDS[echo: Echoplex + tape] --> PLATE[Dattorro plate] --> MIX[mix, trim, tanh] --> DAC[DAC / USB audio]
+    ENG --> DB[drum bus: Crush] --> MIX
+    ENG --> SENDS[echo: Echoplex + tape] --> PLATE[Dattorro plate, Wash] --> MIX[mix]
+    MIX --> LIVE[LIVE: tape stop, repeat] --> CUTS[the era's cuts] --> MST[master: HP, LP, drive] --> OUT[trim, tanh] --> DAC[DAC / USB audio]
     ENG --> ST
   end
 ```
@@ -66,7 +80,8 @@ flowchart LR
 | Image | 121 976 B before, **147 648 B** now (the app slot's limit is checked by the build) | CI build log |
 | RAM | `.data+.bss` 44 868 B before, **68 428 B of 98 304** now (chorus 4 KB, room 17 KB, bells, UI state) | CI build log |
 | Pool | 332 208 B of 344 064, unchanged (plate ~108 KB, tape 124 KB, canvas 69 KB). The build insists on 8 KB spare, so the new buffers went in `.bss` | CI build log, `build.py` |
-| Command queue | 64 commands a block: a piece change posts 36 | `amb.c` |
+| Command queue | 128 commands a block: a piece change posts ~62 | `amb.c` |
+| v2's buffers | the cut buffer 24 KB (`.bss`: the repeat's 1/16 and 1/32, the cuts); 1/4, 1/8 and the tape stop borrow the echo's tape (124 KB, pool); Crush borrows the pad's two 256-sample buffers | `amb.c` |
 
 ## The emulator (fm1-emu)
 

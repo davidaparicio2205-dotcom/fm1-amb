@@ -28,11 +28,12 @@ take notes out, put them back, and let it grow.
 5. The garden
 6. The pieces
 7. The pages
-8. MIDI
-9. Saving
-10. Troubleshooting
-11. Parameters
-12. Credits
+8. Layers, Mixer and Performance
+9. MIDI
+10. Saving
+11. Troubleshooting
+12. Parameters
+13. Credits
 
 ---
 
@@ -103,11 +104,12 @@ The drawing at the top shows every control. Here they are in more detail.
 | PLAY | Grows or rests the garden. HALF-LIGHT starts growing by itself when you switch it on. When it rests, the sounds slowly fade out and the reverb rings away. PLAY is lit green while it grows. |
 | REC | Freezes the chord. The reverb rings on forever, while the bells and pulse go on dry above it. Press REC again to thaw. It's lit while frozen. |
 | EDIT | Moves to the next chord at the start of the next bar, or right away while resting. |
-| HOME | Opens the Garden page, for the whole garden. |
-| SEL | Opens the Colour page: chorus, phaser, glitch and the snare's room. |
-| ENV · ARP · LFO · SEQ | Open the layers' pages: Pad, Bells, Bass and Pulse. |
-| FX · GLO | Open the Space and Setup pages. The lit button shows which page you're on. |
-| SELECT | Turns to the previous or next page. To change the tempo from any page, hold HOME and turn SELECT. |
+| HOME | Opens the Garden page, for the whole garden. Press it again for the **Mixer**. |
+| SEL | Opens the Colour page: chorus, phaser, the era's cuts and the snare's room. |
+| ENV · ARP · LFO · SEQ | Open the layers' pages: Pad, Bells, Bass and Pulse. Press the same button again for the layer's **texture**. |
+| FX | Opens the Space page. Press it again for the **Master**, and again for **Live**. |
+| GLO | Opens the Setup page. The lit button shows which page you're on. |
+| SELECT | Turns to the previous or next page (always its first layer). To change the tempo from any page, hold HOME and turn SELECT. |
 | ALGORITHM | Picks the mode: Ionian, Dorian, Phrygian, Lydian, Mixolydian, Aeolian, or pentatonic major or minor. It loads the mode's scale. Once you change the scale with the keys, it's Custom. |
 | PRESETS | Picks the piece: two an era, in order. For the list, see [The pieces](#6-the-pieces). |
 | KNOB 1–4 | Set the four values on the screen. A few clicks always move one step at a time, and a quick turn speeds up, so half a turn sweeps the whole range. |
@@ -303,14 +305,117 @@ the frame rate.
 - **Chorus** is a Juno-style chorus on the pad, from none to thick and wide (the dry pad stays whole, so it
   thickens in mono).
 - **Phaser** sweeps the pad slowly (8 s), like a phased guitar.
-- **Glitch** makes the bells stutter on the 32nd notes now and then: more often, and with more octave jumps, as it
-  goes up.
+- **Cuts** sets how often the era's own glitch plays. Each era cuts in its own way, always on the pulse's grid:
+  - After Dark: tape dropouts and a flickering pad.
+  - Long Glow: the bells repeated an octave up into the reverb.
+  - Clean Signal: short repeats with fewer bits, and dry cuts.
+  - Cut & Paste: slices reordered, a beat repeat, a gated pad.
+
+  For how each sounds, see [docs/ERA_BIBLE.md](ERA_BIBLE.md), *The era's cuts*. The bells' stutter (the old
+  Glitch) is now on Bell texture.
 - **Room** is the snare's gated room: a burst of bright space that stops dead after a fifth of a second. It needs a
   pattern with a snare ('80s, UK or 2-step).
 
 ---
 
-## 8. MIDI
+## 8. Layers, Mixer and Performance
+
+Most pages have more than one **layer**. Press the button of the page you're on to go to its next layer, and round
+again to the first. Another page's button, or SELECT, always lands on a page's first layer. The knob strip shows
+where you are: the page's name, then its layers as tabs (A, B, C) with the one you're on filled. Hold the button
+for a second and the card explains that layer.
+
+| Button | A | B | C |
+|---|---|---|---|
+| HOME | Garden: Tempo, Evolve, Motion, Drift | **Mixer**: Pad, Bells, Bass, Pulse | |
+| ENV | Pad: Level, Swell, Bright, Voice | **Pad texture**: Cutoff, Width, Air, Attack | |
+| ARP | Bells: Level, Density, Tone, Octave | **Bell texture**: Decay, Metal, Stutter, Spread | |
+| LFO | Bass: Level, Octave, Glide, Fifth | **Bass texture**: Drive, Cutoff, Sub, Grain | |
+| SEQ | Pulse: Level, Pattern, Swing, Hats | **Drum texture**: Kick, Snare, Hat decay, Crush | |
+| FX | Space: Echo, Echo time, Reverb, Size | **Master**: HP, LP, Res, Drive | **Live**: Repeat, Stop, Wash, DJ filter |
+| GLO | Setup: Root, Tune, MIDI out, Lights | | |
+| SEL | Colour: Chorus, Phaser, Cuts, Room | | |
+
+The new layers draw a panel of their own in the middle of the screen, in the era's colours. Each knob has its own
+colour there and in the knob strip.
+
+### The Mixer (HOME, twice)
+
+Four faders, one per layer, each with a meter that holds its peak for a second. The faders are the same values as
+each layer's Level (KNOB 1 on its page): moving one moves the other.
+
+### The textures (ENV, ARP, LFO, SEQ, twice)
+
+All of them start where the piece already sounds. A centred value (0) or the middle (50) is the piece as it was.
+
+- **Pad texture.**
+  - **Cutoff** moves the pad's low-pass two octaves either way.
+  - **Width** spreads the voices from mono to twice as wide, and detunes the saws as it goes.
+  - **Air** adds a breath of high noise that swells with the voices.
+  - **Attack** makes each breath rise faster (−) or slower (+).
+- **Bell texture.**
+  - **Decay** rings the bells half as long or twice as long.
+  - **Metal** moves the FM ratio off its harmonic place: clangier, more inharmonic.
+  - **Stutter** is the bells' stutter: now and then a bell repeats on the 32nd notes.
+  - **Spread** sets how wide the four loops sit, from the centre to twice as wide.
+- **Bass texture.**
+  - **Drive** saturates it.
+  - **Cutoff** rounds off its top, down to 60 Hz.
+  - **Sub** sets how much of its sub-octave.
+  - **Grain** adds the 4th and 5th harmonics, a reedy buzz.
+- **Drum texture.**
+  - **Kick** makes it longer and deeper (+) or shorter and higher (−).
+  - **Snare** makes it darker (−) or brighter (+).
+  - **Hat decay** shortens or lengthens both hats.
+  - **Crush** brings the drums down to fewer bits and a lower rate.
+
+### The Master (FX, twice)
+
+The whole mix, at the end.
+- **HP** (high-pass, 20 Hz to 2 kHz) and **LP** (low-pass, 20 kHz down to 150 Hz). The screen draws their curve
+  live, and the knob strip reads their cutoff in Hz.
+- **Res** is their resonance. The level comes down as it rises, so the peak never jumps out.
+- **Drive** saturates the mix, its level kept near the piece's.
+- At HP Off and LP Open, the Master does nothing at all.
+
+### Live (FX, three times)
+
+For playing. Nothing here is saved: Live is always back to neutral after switching on, after a change of piece,
+and after SAVE held.
+
+- **Repeat** catches a slice on the grid and repeats it until you turn it back to Off: 1/4, 1/8, 1/16 or 1/32.
+  It waits for the next beat (1/4), eighth (1/8) or sixteenth, records one slice as it plays, then loops it.
+  - 1/16 and 1/32 come from their own buffer and leave the echo alone.
+  - 1/4 and 1/8 borrow the echo's tape. The echo fades out while they play and comes back afterwards, without its
+    old tail.
+  - At a very slow tempo, a slice that doesn't fit moves to the next shorter one.
+  - The garden has to be growing: the repeat starts on the pulse.
+- **Stop** slows everything down like a tape stopping, to a standstill at 100. Turn it back to 0 and the sound
+  comes back. While it runs, Repeat waits.
+- **Wash** sends the whole mix into the reverb and holds the reverb longer. The dry sound gives way, and the level
+  stays about the same.
+- **DJ filter** is one knob: left closes the low-pass, right opens the high-pass, the middle (Flat) is neutral. It
+  moves the Master's own filters, with their resonance.
+
+### When the FM-1 is busy
+
+At its busiest, with every texture, the Master and Live at their extremes, a piece can ask for more than the FM-1
+has. HALF-LIGHT then sets aside the new effects one at a time, in this order, until it has room again:
+1. Air
+2. the high-pass's resonance
+3. Crush's lower rate
+4. new cuts
+5. the bass's Grain and Drive
+6. Wash
+7. the Master's Drive
+8. the Master's filters, which glide open
+
+They come back by themselves when there's room. Nothing of the pieces' own sound is ever touched, and Live's
+repeat and stop always play. You won't hear this at normal settings.
+
+---
+
+## 9. MIDI
 
 MIDI comes in over USB and the TRS jack, and goes out over USB.
 
@@ -337,7 +442,7 @@ never sees it.
 
 ---
 
-## 9. Saving
+## 10. Saving
 
 HALF-LIGHT keeps all eight pieces in the FM-1's memory, each as you left it: the knobs, the scale,
 the tempo, the pad's sound and the bells' octave, plus Tune, MIDI out and Lights.
@@ -348,13 +453,17 @@ the tempo, the pad's sound and the bells' octave, plus Tune, MIDI out and Lights
 - Press SAVE to save now, whether it's playing or not.
 - Hold SAVE for 1.5 s to put the piece back to its recipe. That isn't saved until the next save,
   so if you switch off before then, your version comes back.
+- Each piece keeps its textures, Master and Cuts with it. Live is never saved.
+- Coming from the eras before v2 (the previous HALF-LIGHT): everything is kept as you left it. The new values
+  (textures, Master, Cuts) start from each piece's recipe, which sounds as before. The exception is Cuts, the era's
+  new glitch, which starts at each piece's own amount.
 - Coming from AMB-1 or an earlier build of this fork: the pieces in the eight slots are other pieces now, so each
   starts from its new recipe. Tune, MIDI out, Lights and the piece you were on carry over. Anything the firmware
   can't read starts from the defaults.
 
 ---
 
-## 10. Troubleshooting
+## 11. Troubleshooting
 
 To put the FM-1 in update mode, hold REC while you switch it on. If you installed m-bootloader
 with the web installer, the installer can reach the FM-1 from there, and holding PLAY instead
@@ -405,7 +514,7 @@ wired to the USB lines) can still reach it.
 
 ---
 
-## 11. Parameters
+## 12. Parameters
 
 Each piece has its own values (`app/dsp/amb.c`, `PIECES`). These are Monochrome's, the first piece's.
 
@@ -437,18 +546,44 @@ Each piece has its own values (`app/dsp/amb.c`, `PIECES`). These are Monochrome'
 | Space | Size | 0–100 | 86 |
 | Colour | Chorus | 0–100 | 55 |
 | Colour | Phaser | 0–100 | 45 |
-| Colour | Glitch | 0–100 | 0 |
+| Colour | Cuts | 0–100 | 10 |
 | Colour | Room | 0–100 | 0 |
+| Mixer | Pad, Bells, Bass, Pulse | 0–100 | the layers' Levels |
+| Pad texture | Cutoff | −50 – +50 (±2 octaves) | 0 |
+| Pad texture | Width | 0–100 | 50 |
+| Pad texture | Air | 0–100 | Off |
+| Pad texture | Attack | −50 – +50 | 0 |
+| Bell texture | Decay | −50 – +50 (×½ – ×2) | 0 |
+| Bell texture | Metal | 0–100 | 0 |
+| Bell texture | Stutter | 0–100 | 0 |
+| Bell texture | Spread | 0–100 | 50 |
+| Bass texture | Drive | 0–100 | Off |
+| Bass texture | Cutoff | 0–100 (60 Hz – Open) | Open |
+| Bass texture | Sub | −50 – +50 | 0 |
+| Bass texture | Grain | 0–100 | Off |
+| Drum texture | Kick | −50 – +50 | 0 |
+| Drum texture | Snare | −50 – +50 | 0 |
+| Drum texture | Hat decay | −50 – +50 | 0 |
+| Drum texture | Crush | 0–100 | Off |
+| Master | HP | Off, 20 Hz – 2 kHz | Off |
+| Master | LP | 20 kHz – 150 Hz, Open | Open |
+| Master | Res | 0–100 (Q 0.7 – 6) | 20 |
+| Master | Drive | 0–100 (to +18 dB) | Off |
+| Live | Repeat | Off, 1/4, 1/8, 1/16, 1/32 | Off (never saved) |
+| Live | Stop | 0–100 | Off (never saved) |
+| Live | Wash | 0–100 | Off (never saved) |
+| Live | DJ filter | LP 50 – Flat – HP 50 | Flat (never saved) |
 | Setup | Root | C – B | A |
 | Setup | Tune | −50 – +50 cents | 0 |
 | Setup | MIDI out | Off, On | On |
 | Setup | Lights | Off, On, Keys | On |
 | ALGORITHM | Mode | 8 modes, or Custom | Aeolian |
 | (recipe) | Trim | −12 – +12 dB: each piece's level, so all eight sound equally loud | −5 |
+| (recipe) | Cut style | the era whose cuts the piece plays | After Dark |
 
 ---
 
-## 12. Credits
+## 13. Credits
 
 HALF-LIGHT is free software under the Mozilla Public License 2.0. If you share a changed version,
 share the source of the files you changed too.

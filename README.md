@@ -10,7 +10,7 @@ Charles Vestal's [AMB-1](https://github.com/charlesvestal/fm1-amb).
 
 - **Try it in the emulator** (no FM-1 needed): open <https://joakimeriksson.github.io/fm1-emu/?fw=local&mhz=120>,
   choose **Open .fwsc…**, pick `halflight.fwsc`, press **Start**
-- **Read the manual**: [docs/MANUAL.md](docs/MANUAL.md)
+- **Read the manual**: [docs/MANUAL.md](docs/MANUAL.md) (v2's layers, Mixer and Performance: section 8)
 - **The eras**: what each sounds and looks like, and why: [docs/ERA_BIBLE.md](docs/ERA_BIBLE.md),
   [docs/VISUAL_SYSTEM.md](docs/VISUAL_SYSTEM.md), the captures in [docs/visuals](docs/visuals)
 - **Download the firmware file**: [releases](https://github.com/davidaparicio2205-dotcom/fm1-amb/releases), or the
@@ -26,10 +26,12 @@ the same tools, and an FM-1 that fails to start twice comes up in a safe mode an
 | Keys | The scale: each key adds its note or takes it out |
 | PLAY · REC · EDIT | Grow / rest · freeze · the next chord |
 | HOME · ENV · ARP · LFO · SEQ · FX · GLO · SEL | The pages: Garden, Pad, Bells, Bass, Pulse, Space, Setup, Colour; KNOB 1–4 set their values |
-| SELECT | The previous or next page; with HOME held, the tempo |
+| The page's button again | Its next layer: HOME the **Mixer**; ENV, ARP, LFO, SEQ the layer's **texture**; FX the **Master**, then **Live** (repeat, tape stop, wash, DJ filter: played, never saved) |
+| SELECT | The previous or next page (its first layer); with HOME held, the tempo |
 | ALGORITHM · PRESETS | The mode · the piece (eight, two an era) |
 | OCT− / OCT+ | The bells' octave |
-| SAVE | Saves; held, puts the piece back to its recipe |
+| SAVE | Saves; held, puts the piece back to its recipe (and Live to neutral) |
+| OCT− + OCT+, 5 s | Update mode (unchanged) |
 
 Hold any button for a second and a card says what it does. HALF-LIGHT also tells the
 [FM-1 Screen Reader](https://charlesvestal.github.io/fm1-reader/) what its screen shows, over USB.
