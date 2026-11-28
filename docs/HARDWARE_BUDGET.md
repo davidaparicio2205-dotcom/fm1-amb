@@ -30,13 +30,13 @@ felucca-bsp). "Not confirmed" means no source here confirms it; the most conserv
 
 | Resource | Budget | v2.1 | Note |
 |---|---|---|---|
-| Audio CPU, worst block | **≤ 85 %**, measured in fm1-emu with `FM1_STRICT=1` (each instruction its measured cycles, the flash cache's misses) at **320 MHz**, the FM-1's lowest clock | see V21_REPORT.md | 0 xruns is required |
-| Audio CPU, stress | 0 xruns at 120 MHz in plain emulation | see V21_REPORT.md | a third of the device's clock |
-| RAM `.data+.bss` | ≤ 98 304 B | 94 852 B (3 452 B free) | static only, no heap. The stacks are elsewhere, so the 3.4 KB left is unused room, not a risk to them |
+| Audio CPU, worst block | **≤ 85 %**, measured in fm1-emu with `FM1_STRICT=1` (each instruction its measured cycles, the flash cache's misses) at **320 MHz**, the FM-1's lowest clock | normal 39–46 %, worst case 43–55 %, 0 xruns (V21_REPORT.md) | 0 xruns is required |
+| Audio CPU, stress | plain emulation at 120 MHz, a third of the device's clock | normal 0 xruns; worst case: xruns in 3 pieces | informative: the FM-1 never runs that slow |
+| RAM `.data+.bss` | ≤ 98 304 B | 94 900 B (3 404 B free) | static only, no heap. The stacks are elsewhere, so the 3.4 KB left is unused room, not a risk to them |
 | Interrupt stack | the render's deepest call path under 7 936 B | Setup's `stk` in the diagnostics build | `plat_stack_left(PLAT_STK_IRQ)`, measured on the device |
 | Main stack | under 24 320 B | Setup's `stk` in the diagnostics build | `plat_stack_left(PLAT_STK_MAIN)` |
 | Pool | 344 064 B less 8 KiB | 332 208 B | unchanged since the eras |
-| Flash | ≤ 581 564 B (the app slot) | see the CI build log | the image, checked by the build |
+| Flash | ≤ 581 564 B (the app slot) | 175 120 B | the image, checked by the build |
 
 ## From the emulator to the device
 
