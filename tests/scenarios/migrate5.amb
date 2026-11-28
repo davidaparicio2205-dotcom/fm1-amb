@@ -16,6 +16,8 @@ expect par33 0
 expect par34 100
 expect par38 50
 expect par53 1
+# the era's cuts: the piece's own (Neon Fog: 10)
+expect par52 10
 # the other pieces: as they were left
 turn PRESET -3
 expect piece 0

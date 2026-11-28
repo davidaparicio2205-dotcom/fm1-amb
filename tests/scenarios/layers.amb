@@ -81,6 +81,7 @@ tap ARP
 tap ARP
 spin K3 4
 expect par30 4
+# (Monochrome's Cuts are 10)
 tap SEL
 spin K3 7
-expect par52 7
+expect par52 17

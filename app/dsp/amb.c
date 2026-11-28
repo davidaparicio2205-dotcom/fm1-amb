@@ -71,7 +71,7 @@ static const struct {
 };
 
 /* the era's cuts, a piece (docs/ERA_BIBLE.md: the cuts) */
-static const int8_t PIECE_CUTS[EN_NPIECES] = {0, 0, 0, 0, 0, 0, 0, 0};   /* phase 3 sets them */
+static const int8_t PIECE_CUTS[EN_NPIECES] = {10, 20, 8, 10, 30, 45, 55, 60};   /* the quiet ones <= 10 */
 static const char *const ERA_NAME[EN_NERAS] = {"After Dark", "Long Glow", "Clean Signal", "Cut & Paste"};
 const char *en_era_name(int e) { return ERA_NAME[(unsigned)e < EN_NERAS ? e : 0]; }
 
