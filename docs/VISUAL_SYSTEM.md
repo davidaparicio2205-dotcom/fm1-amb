@@ -79,6 +79,40 @@ the instrument itself, drawn in that era's way. Code: `app/era_palette.h` (palet
   cold. Between hits nothing changes: the freeze. The pattern is fixed, so the cuts are irregular within a bar and
   identical bar after bar.
 
+## v2: purer eras, and the module pages
+
+**Purer eras.**
+- After Dark is strictly black and white. Its frost (the frozen chord's colour) was the one blue left and is now
+  a grey, its black is deeper, and its lines and text have more contrast.
+- Long Glow's pink and blue are more saturated, and the pad's glows are stronger (not larger: their cost is per
+  pixel).
+- Clean Signal's lines and Cut & Paste's ink are a step sharper.
+
+**Each knob its own colour.** KNOB 1–4 take four of the era's palette entries: the pad's, the bells', the
+bass's and the pulse's colours. Each knob's ring and a short rule under its name show that colour in the knob
+strip, and the module pages use the same colours for that knob's value. So turning KNOB 3 changes the thing drawn
+in KNOB 3's colour.
+
+**The module language** (inspiration only: no logo, no brand, no copied screen):
+- small capital labels with a sub-label in the dim colour (`MASTER HP LP RES DRV`)
+- a dotted hairline grid every 12 px
+- exact readings (`HP 80Hz`, `LP 2.2k`, `1/16`, `LP 20`)
+- one geometric mark per instrument: the pad a circle, the bells a triangle, the bass a square, the pulse a bar
+- the layer shown as tabs (A, B, C) after the page's name, in the knob strip
+
+**The layers' pages** draw in the main band instead of the era's scene (`app/modules.c`). They use rects and lines
+only, so they cost less than the scenes.
+
+| Page | What it shows |
+|---|---|
+| Mixer | four channel strips: the instrument's mark and name, a fader (the layer's level, the same value as KNOB 1 on its page), a 21-segment meter of the layer's envelope (−48..0 dB, the top three in the accent) with its peak held for a second |
+| Master | the response of the two filters as they glide (61 points, 20 Hz–20 kHz, −24..+12 dB, the resonance's peak and its gain compensation included, the DJ filter in it), a log grid at 100 Hz, 1 kHz and 10 kHz; under it the four readings in their knobs' colours and the drive as a bar |
+| Live | the bar cut into the repeat's slices with the one playing lit (16, or the repeat's own count); a reel turning at the tape's speed (it slows with Stop); a vessel filling with Wash; the DJ filter as a bar from the centre, LP left, HP right |
+| Textures | the four values as bars (centred for the bipolar ones) with their readings; at the right, the instrument's shape from its values: the pad's breath (its rise from Attack, Width's span, Air as specks), the bells' ring (Decay, Metal's sidebands, Spread), one cycle of the bass (Sub and Grain in it, clipped by Drive, Cutoff's line), the kick's fall stepped by Crush |
+
+Captures: `visuals/layers-era1-after-dark.png` … `layers-era4-cut-and-paste.png` (every layer page in every era)
+and `visuals/modules-sheet.png` (the Mixer, the Master and Live in each era).
+
 ## Transitions, intro, splash
 
 - **A change of era** (PRESETS to the other piece of a pair stays in the era): over 0.9 s (smoothstep) the

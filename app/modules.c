@@ -60,8 +60,8 @@ static void page_mixer(void)
         float lv = fm_clampf(en_meter[i], 0.0f, 1.0f), db;
         uint16_t c = knob_col(i);
         char t[8];
-        mod_icon(i, x + 15, 20, c);
-        cv_text(x + 24, 14, &FONT_XS, N[i], K_DIM);
+        mod_icon(i, x + 2, 20, c);
+        cv_text(x + 10, 14, &FONT_XS, N[i], K_DIM);
         /* the meter: segments, lit to the level (in dB, -48..0), the held peak a line */
         db = lv > 0.0f ? 20.0f * fm_log2f(lv) * 0.30103f : -99.0f;
         m = (int32_t)(fm_clampf((db + 48.0f) * (1.0f / 48.0f), 0.0f, 1.0f) * 21.0f + 0.5f);
@@ -124,7 +124,7 @@ static void page_master(void)
         yy = y0 + h / 3 - (int32_t)(fm_clampf(db, -24.0f, 12.0f) * (float)h / 36.0f);
         if (yy > y0 + h - 2)
             yy = y0 + h - 2;
-        cv_rect(px, yy, 1, y0 + h - 1 - yy, mix(K_BG, knob_col(1), 4));
+        cv_rect(px, yy, w / 60 + 1, y0 + h - 1 - yy, mix(K_BG, knob_col(1), 4));
         if (py >= 0)
             cv_line(px - w / 60, py, px, yy, K_ACC);
         py = yy;
@@ -216,7 +216,84 @@ static void page_live(void)
     }
 }
 
-/* a texture: its four values, each a labelled bar from its centre (bipolar) or its start, with the reading */
+/* a texture's shape, at the right (x0..x0+w, y0..y0+h), drawn from its four values: the pad's breath (its rise from
+ * Attack, its spread from Width, Air as specks), the bells' ring (its decay, Metal's sidebands), one cycle of the bass
+ * (Sub and Grain in it, clipped by Drive, rounded by Cutoff), the kick's fall and Crush's steps */
+static void tex_shape(int32_t x0, int32_t y0, int32_t w, int32_t h)
+{
+    int32_t i, py = -1, yb = y0 + h;
+    uint16_t c0 = knob_col(0), c1 = knob_col(1), c2 = knob_col(2), c3 = knob_col(3);
+    cv_rect(x0, y0, 1, h, K_LINE);
+    cv_rect(x0, yb, w, 1, K_LINE);
+    for (i = 0; i <= w; i++) {
+        float t = (float)i / (float)w, v = 0.0f;
+        int32_t yy;
+        switch (ui.view) {
+        case V_PADTX: {                          /* the breath: rise (Attack), hang, fall */
+            float r = fm_clampf(0.4f * fm_exp2f((float)proj.par[P_PATK] * 0.024f), 0.15f, 0.6f);
+            v = t < r ? 0.5f - 0.5f * fm_cosf(FM_PI * t / r) : t < r + 0.15f ? 1.0f
+              : t < 0.9f ? 0.5f + 0.5f * fm_cosf(FM_PI * (t - r - 0.15f) / (0.75f - r)) : 0.0f;
+            break;
+        }
+        case V_BELLTX:                           /* the ring: an exponential, longer with Decay */
+            v = fm_expf(-t * 5.0f * fm_exp2f(-(float)proj.par[P_BDECAY] * 0.02f));
+            break;
+        case V_BASSTX: {                         /* one cycle: sine and sub, Grain, clipped by Drive */
+            float ph = t * 2.0f, s1 = fm_sin_turns(ph), gr = (float)proj.par[P_BGRAIN] * 0.01f, q2 = s1 * s1;
+            v = s1 * 0.7f + fm_sin_turns(ph * 0.5f + 0.25f) * 0.38f * (1.0f + (float)proj.par[P_BSUB] * 0.02f) +
+                gr * (0.22f * (8.0f * q2 * q2 - 8.0f * q2 + 1.0f));
+            if (proj.par[P_BDRIVE]) {
+                float x = fm_clampf(v * (1.0f + (float)proj.par[P_BDRIVE] * 0.07f), -1.5f, 1.5f);
+                v = x * (1.0f - 0.148148f * x * x);
+            }
+            v = 0.5f + 0.4f * v;
+            break;
+        }
+        default: {                               /* the kick's fall, Crush's steps */
+            float st = proj.par[P_CRUSH] ? (float)(2 + (100 - proj.par[P_CRUSH]) / 8) : 0.0f;
+            float tt = st > 0.0f ? fm_floorf(t * st) / st : t;
+            v = fm_expf(-tt * 4.0f * fm_exp2f(-(float)proj.par[P_KICK] * 0.02f));
+            break;
+        }
+        }
+        yy = yb - 1 - (int32_t)(fm_clampf(v, 0.0f, 1.0f) * (float)(h - 4));
+        cv_rect(x0 + i, yy, 1, yb - yy, mix(K_BG, c0, 3));
+        if (py >= 0)
+            cv_line(x0 + i - 1, py, x0 + i, yy, c0);
+        py = yy;
+    }
+    switch (ui.view) {                           /* the second value of each, as marks */
+    case V_PADTX: {                              /* Width: the field's span; Air: specks over the breath */
+        int32_t sw = w * proj.par[P_PWIDTH] / 100;
+        cv_rect(x0 + (w - sw) / 2, y0 - 4, sw, 2, c1);
+        for (i = 0; i < proj.par[P_AIR] / 4; i++) {
+            uint32_t r = vrand();
+            cv_rect(x0 + (int32_t)(r % (uint32_t)w), y0 + (int32_t)((r >> 8) % (uint32_t)h), 1, 1, c2);
+        }
+        cv_rect(x0 + w * (int32_t)fm_clampf(0.4f * fm_exp2f((float)proj.par[P_PATK] * 0.024f), 0.15f, 0.6f) - 1, yb + 2, 3, 3, c3);
+        break;
+    }
+    case V_BELLTX: {                             /* Metal: sidebands, more and less even */
+        int k;
+        for (k = 1; k <= 5; k++) {
+            int32_t x = x0 + w * k / 6 + (int32_t)((float)proj.par[P_METAL] * 0.12f * (float)(k & 1 ? 1 : -1));
+            cv_rect(x, y0 + 4 + k * 3, 1, h / 3 - k * 3, c1);
+        }
+        cv_rect(x0 + (w - w * proj.par[P_SPREAD] / 100) / 2, y0 - 4, w * proj.par[P_SPREAD] / 100, 2, c3);
+        break;
+    }
+    case V_BASSTX:                               /* Cutoff: the line where the top is rounded off */
+        if (proj.par[P_BCUT] < 100)
+            cv_rect(x0, y0 + h - h * proj.par[P_BCUT] / 100, w, 1, c1);
+        break;
+    default:
+        break;
+    }
+    (void)c2;
+}
+
+/* a texture: its four values, each a labelled bar from its centre (bipolar) or its start, with the reading; its
+ * shape at the right */
 static void page_texture(void)
 {
     int i;
@@ -226,7 +303,7 @@ static void page_texture(void)
     mod_icon(ui.view - V_PADTX, 226, 7, knob_col(ui.view - V_PADTX));
     for (i = 0; i < 4; i++) {
         int k = VIEW_KNOB[ui.view][i], lo, hi, v;
-        int32_t y = 22 + i * 30, x0 = 72, w = 160;
+        int32_t y = 22 + i * 30, x0 = 64, w = 86;
         uint16_t c = knob_col(i);
         knob_range(k, &lo, &hi);
         v = knob_get(k);
@@ -249,6 +326,7 @@ static void page_texture(void)
                 cv_rect(x0, y + 2, d, 7, c);
         }
     }
+    tex_shape(162, 26, 70, 92);
 }
 
 static void draw_module(void)

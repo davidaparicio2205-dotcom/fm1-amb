@@ -925,7 +925,7 @@ static void draw_knobs(void)
     ui.sig[2] = h;
     cv_begin(240, KNB_H, K_BG);
     {   /* the rule; at its right end, where you are: the page, then the dots */
-        char t[12];
+        char t[16];
         int k;
         int32_t xd = 237 - NVIEWS * 6, xt, nl = page_layers(PAGE_BASE[ui.view]);
         caps(t, VIEW_NAME[ui.view], sizeof t);

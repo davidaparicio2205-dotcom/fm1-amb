@@ -3,7 +3,8 @@
 # Copyright (C) 2026 David (davidaparicio2205-dotcom)
 """The eras' screens captured from the host simulator (the firmware's own UI code, app/build/host/halflight_host):
 for each piece, a few seconds at 30 frames a second after it has grown for a while, as a GIF, a still and a contact
-sheet of every era; plus the intro, a change of era and every page over a scene. Into docs/visuals/ (or OUTDIR).
+sheet of every era; plus the intro, a change of era, every page over a scene and (v2) the layers' pages in every era.
+Into docs/visuals/ (or OUTDIR).
 
   tools/capture_visuals.py [OUTDIR]          (needs Pillow; ./build.sh --host first)
 """
@@ -96,6 +97,25 @@ def main():
     run("\n".join(script) + "\n", "pages")
     for e in range(4):
         sheet([WORK / f"page{e}_{k}.png" for k in range(8)], OUT / f"pages-era{e + 1}-{ERAS[e]}.png", 4)
+    # v2: the layers' pages (the Mixer, the textures, the Master, Live) in each era, a few values turned so their
+    # drawings show something: the Master's filters, Live's wash and a repeat, the textures' shapes
+    script = ["wait 2000"]
+    layers = [("HOME", 1, []), ("ENV", 1, ["spin K3 60", "spin K4 -20"]), ("ARP", 1, ["spin K1 20", "spin K2 50"]),
+              ("LFO", 1, ["spin K1 60", "spin K4 70"]), ("SEQ", 1, ["spin K1 20", "spin K4 40"]),
+              ("FX", 1, ["spin K1 30", "spin K2 -45", "spin K3 50"]), ("FX", 2, ["spin K1 3", "spin K3 40",
+                                                                                  "spin K4 -20"])]
+    for e in range(4):
+        if e:
+            script.append("turn PRESET 2")
+        script.append("wait 12000")
+        for k, (b, n, turns) in enumerate(layers):
+            script += ["tap GLO"] + [f"tap {b}"] * (n + 1) + turns + ["wait 1500", f"shot layer{e}_{k}.png"]
+            if b == "FX" and n == 2:
+                script += ["spin K1 -3", "spin K3 -40", "spin K4 20"]
+    run("\n".join(script) + "\n", "layers")
+    for e in range(4):
+        sheet([WORK / f"layer{e}_{k}.png" for k in range(len(layers))], OUT / f"layers-era{e + 1}-{ERAS[e]}.png", 4)
+    sheet([WORK / f"layer{e}_{k}.png" for e in range(4) for k in (0, 5, 6)], OUT / "modules-sheet.png", 6)
     print(f"visuals in {OUT}")
 
 
