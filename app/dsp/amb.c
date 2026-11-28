@@ -343,7 +343,7 @@ const char *en_chord_name(const int *pcs, int n, char *buf)
 }
 
 /* ------------------------------------------------------------ commands --- */
-enum { C_SET, C_POOL, C_PLAY, C_NEXT, C_FREEZE, C_SEED, C_PANIC, C_CLOCK, C_REGROW };
+enum { C_SET, C_POOL, C_PLAY, C_NEXT, C_FREEZE, C_SEED, C_PANIC, C_CLOCK, C_REGROW, C_LIVE, C_LAMT };
 #define QN 128u                                 /* a piece change posts ~62 */
 static uint32_t q[QN];
 static volatile uint32_t q_w, q_r;
@@ -365,6 +365,10 @@ void en_seed(uint32_t s) { post(C_SEED, 0, (int)(s & 0xFFFFu)); }
 void en_panic(void) { post(C_PANIC, 0, 0); }
 void en_clock(int msg) { post(C_CLOCK, msg, 0); }
 void en_regrow(void) { post(C_REGROW, 0, 0); }
+void en_live_key(int act) { post(C_LIVE, act + 1, 0); }
+void en_live_amt(int which, int v) { post(C_LAMT, which, v); }
+static void live_key(int act);
+static int16_t live_amt[2] = {100, 0};
 
 /* -------------------------------------------------------------- state --- */
 volatile uint8_t en_playing, en_frozen, en_ext;
@@ -1629,6 +1633,11 @@ static void drain(void)
             break;
         case C_PANIC: quiet(); break;
         case C_REGROW: regrow(); break;
+        case C_LIVE: live_key(a - 1); break;
+        case C_LAMT:
+            if (a == 0 || a == 1)
+                live_amt[a] = (int16_t)(b < 0 ? 0 : b > 100 ? 100 : b);
+            break;
         }
     }
 }
@@ -2166,14 +2175,17 @@ static void render_room(uint32_t n)
     gate_env = fm_flush(gate_env);
 }
 
+static void drums_repeat(uint32_t n);
+static int drums_rep_on(void);
 static void render_drums(uint32_t n)
 {
     uint32_t j;
     const float g = pulse_vol * 1.1f;
     drum_t *v;
-    const int crush = par[P_CRUSH] > 0 && (drum[0].on || drum[1].on || drum[2].on);
+    const int crush = par[P_CRUSH] > 0 && (drum[0].on || drum[1].on || drum[2].on),
+              drep = drums_rep_on();               /* the drums-alone repeat (a key's) */
     dbl = mixl, dbr = mixr;
-    if (crush) {
+    if (crush || drep) {
         for (j = 0; j < n; j++)
             padl[j] = padr[j] = 0.0f;
         dbl = padl, dbr = padr;
@@ -2204,6 +2216,8 @@ static void render_drums(uint32_t n)
         render_snare(&drum[2], n, g * 0.9f, 0.8f, 0.8f);   /* snare: in the middle */
     else
         render_hat(&drum[2], n, g * 0.14f, 1.0f, 0.7f);   /* open: a little left */
+    if (drep)
+        drums_repeat(n);                         /* the drums' bus recorded, or replaced by its loop */
     if (crush) {                                 /* Crush: 16 bits down to 4, then the rate held down to an 8th */
         static float hl, hr;
         static int hc;
@@ -2217,6 +2231,11 @@ static void render_drums(uint32_t n)
             }
             mixl[j] += hl;
             mixr[j] += hr;
+        }
+    } else if (drep) {
+        for (j = 0; j < n; j++) {
+            mixl[j] += padl[j];
+            mixr[j] += padr[j];
         }
     }
     dbl = mixl, dbr = mixr;
@@ -2379,13 +2398,20 @@ static inline void rb_read(const rbuf_t *r, float at, float *l, float *x)   /* a
 /* the repeat: armed by Repeat, it waits for the grid (a 1/4 on a beat, a 1/8 on an eighth, ...), records one slice
  * while it plays through, then loops it until let go; each pass's edges faded (3 ms) */
 enum { REP_IDLE, REP_ARMED, REP_REC, REP_LOOP };
-static const float REP_STEPS[5] = {0.0f, 4.0f, 2.0f, 1.0f, 0.5f};   /* the slice, in sixteenths */
+static const float REP_STEPS[6] = {0.0f, 4.0f, 2.0f, 1.0f, 0.5f, 4.0f / 3.0f};   /* the slice, in sixteenths (5: 1/8T) */
 static struct {
-    uint8_t st, size;                            /* the state; the size it was armed with (P_REPEAT) */
+    uint8_t st, size;                            /* the state; the size it was armed with (P_REPEAT, or a key) */
+    uint8_t rev, bits, drums;                    /* a key's variants: reversed, its bits down, the drums alone */
+    float pitch;                                 /* the reading's speed: 1, or gliding down an octave (a key's) */
     rbuf_t *rb;
-    float len, pos, mix;                         /* the slice's frames, where in it, live (0) .. repeat (1) */
+    float len, pos, mix, gain;                   /* the slice's frames, where in it, live (0) .. repeat (1); Decay's */
     int start, left;                             /* its first frame; frames still to record */
 } rep;
+/* the key held (v2.1): it plays what P_REPEAT and P_TSTOP play from a knob, with its variants */
+volatile int8_t en_live_act = EN_LK_NONE;
+static int8_t lk = EN_LK_NONE;
+static uint8_t gate_on, gate_shut;              /* the rhythmic gate (a key's): the output cut on every other 32nd */
+static float gate_g = 1.0f;
 /* the tape stop (v2.1): it slows on its curve (0.25 s; 0.08 s fast) down to a twentieth of the speed, never to a dead
  * stop; let go, it spins up (40 ms) and crossfades back to the live sound (20 ms). When the reading would run out of
  * tape it jumps back near the writing through a 3 ms dip: never a silence that stays */
@@ -2398,24 +2424,28 @@ static struct {
 static int rep_fits(int size, int *len)          /* the slice for a size, in frames, if its buffer holds it */
 {
     float f = REP_STEPS[size] * step_len * 0.5f;
-    int cap = (size <= 2 ? TAPE_FR : CUT_N) - 64;
+    int cap = (size <= 2 ? TAPE_FR : CUT_N) - 64;     /* (the triplet, 5: the cut buffer) */
     *len = (int)f;
     return f >= 8.0f && f < (float)cap;
 }
 
 static void live_grid(int at)                    /* a sixteenth (at 0) or a 32nd (at 3) */
 {
+    gate_shut = gate_on ? (uint8_t)(at != 0) : 0u;   /* the gate: open on the sixteenths, shut on the 32nds between */
     int step = (int)((sixteenth + 15u) & 15u), len, size = rep.size;   /* the step just begun */
     if (rep.st != REP_ARMED || tstop.on)
         return;
     if (size == 4 ? 0 : at != 0)                 /* a 1/32 on any 32nd; the others on a sixteenth ... */
         return;
-    if ((size == 1 && (step & 3)) || (size == 2 && (step & 1)))   /* ... a 1/4 on a beat, a 1/8 on an eighth */
+    if ((size == 1 && (step & 3)) || (size == 2 && (step & 1)) || (size == 5 && (step & 3)))   /* ... a 1/4 and the
+                                                  * 1/8 triplet on a beat, a 1/8 on an eighth */
         return;
     if (size <= 2 && !tape_hold)
         return;                                  /* the tape not yet free of the echo */
     while (size < 4 && !rep_fits(size, &len))
         size++;                                  /* too slow a tempo for its buffer: the next shorter */
+    if (size == 5 && !rep_fits(5, &len))
+        size = 4;
     if (!rep_fits(size, &len))
         return;
     rep.rb = size <= 2 ? &rb_tape : &rb_cut;
@@ -2425,12 +2455,22 @@ static void live_grid(int at)                    /* a sixteenth (at 0) or a 32nd
     rep.left = len;
     rep.pos = 0.0f;
     rep.st = REP_REC;
-    en_rep_n = (uint8_t)(4 << (size - 1));       /* slices a bar: 4, 8, 16, 32 */
+    rep.gain = 1.0f;
+    en_rep_n = (uint8_t)(size == 5 ? 12 : 4 << (size - 1));   /* slices a bar: 4, 8, 16, 32; the triplet 12 */
 }
 
+static const uint8_t LK_SIZE[EN_LK_N] = {1, 2, 3, 4, 5, 0, 0, 2, 2, 3, 3, 0};
+static void live_key(int act)                    /* a key held, or let go (EN_LK_NONE) */
+{
+    lk = (int8_t)(act >= 0 && act < EN_LK_N ? act : EN_LK_NONE);
+    en_live_act = lk;
+    gate_on = lk == EN_LK_GATE;
+}
 static void live_chunk(uint32_t n)               /* once a chunk: who has the tape, the states */
 {
-    const int want = par[P_REPEAT], stop = par[P_TSTOP];
+    const int want = lk >= 0 ? LK_SIZE[lk] : par[P_REPEAT],
+              stop = lk == EN_LK_STOP || lk == EN_LK_STOPF ? 100 : par[P_TSTOP];
+    tstop.fast = lk == EN_LK_STOPF;
     const int need_tape = stop > 0 || want == 1 || want == 2;
     if (need_tape || tape_hold) {
         if (need_tape) {                         /* the echo fades out (50 ms), then the tape is LIVE's */
@@ -2467,7 +2507,12 @@ static void live_chunk(uint32_t n)               /* once a chunk: who has the ta
     if (rep.st == REP_IDLE && want > 0 && !stop) {
         rep.st = REP_ARMED;
         rep.size = (uint8_t)want;
-    } else if (rep.st != REP_IDLE && (want != rep.size || stop)) {
+        rep.rev = lk == EN_LK_REV;
+        rep.bits = lk == EN_LK_CRUSH ? 6 : 0;
+        rep.drums = lk == EN_LK_DRUMS;
+        rep.pitch = 1.0f;
+    } else if (rep.st != REP_IDLE && (want != rep.size || stop || rep.rev != (lk == EN_LK_REV) ||
+                                      rep.drums != (lk == EN_LK_DRUMS) || (rep.bits != 0) != (lk == EN_LK_CRUSH))) {
         if (rep.st == REP_LOOP || rep.st == REP_REC)
             rep.st = REP_LOOP, rep.size = 0;     /* let go: it fades back to live, then idles */
         else
@@ -2493,6 +2538,8 @@ static void live_chunk(uint32_t n)               /* once a chunk: who has the ta
             tstop.on = 0, tstop.spd = 1.0f;
     }
     en_tape_speed = tstop.on ? tstop.spd : 1.0f;
+    if (lk == EN_LK_PITCH && rep.st == REP_LOOP)    /* the pitch key: the repeat glides down an octave (0.6 s) */
+        rep.pitch += (0.5f - rep.pitch) * fm_minf((float)n * (1.0f / (0.6f * EN_SR)), 1.0f);
 }
 
 #define XF (1.0f / (0.003f * EN_SR))             /* a crossfade's step: 3 ms */
@@ -2527,21 +2574,36 @@ static inline void live_sample(float *l, float *r)   /* one sample of LIVE: the 
         *r = ir + (tr - ir) * tstop.mix;
         return;
     }
-    if (rep.st == REP_REC) {                     /* recording, heard live */
+    if (rep.st == REP_REC && !rep.drums) {       /* recording, heard live (the drums alone: on their bus) */
         rb_write(rep.rb, il, ir);
         if (!rep.rb->odd && --rep.left <= 0)
             rep.st = REP_LOOP;
     }
-    if (rep.st == REP_LOOP) {
-        float pl, pr, e = fm_clampf(fm_minf(rep.pos, rep.len - rep.pos) * (1.0f / 64.0f), 0.0f, 1.0f);
-        rb_read(rep.rb, (float)rep.start + rep.pos, &pl, &pr);
-        rep.pos += 0.5f;
-        if (rep.pos >= rep.len)
+    if (rep.st == REP_LOOP && !rep.drums) {
+        float pl, pr, e = fm_clampf(fm_minf(rep.pos, rep.len - rep.pos) * (1.0f / 64.0f), 0.0f, 1.0f), m;
+        rb_read(rep.rb, (float)rep.start + (rep.rev ? rep.len - rep.pos : rep.pos), &pl, &pr);
+        rep.pos += 0.5f * rep.pitch;
+        if (rep.pos >= rep.len) {
             rep.pos -= rep.len;
+            rep.gain *= 1.0f - (float)live_amt[EN_LA_DECAY] * 0.006f;   /* Decay: each pass quieter (to 40 %) */
+        }
+        if (rep.bits) {                          /* the crush key: its bits down */
+            float q = (float)(1 << (rep.bits - 1)), iq = 1.0f / q;
+            pl = fm_floorf(pl * q + 0.5f) * iq;
+            pr = fm_floorf(pr * q + 0.5f) * iq;
+        }
         en_rep_slice = (uint8_t)((float)en_rep_n * rep.pos / rep.len);
         rep.mix = rep.size ? fm_minf(rep.mix + XF, 1.0f) : fm_maxf(rep.mix - XF, 0.0f);
-        *l = il + (pl * e - il) * rep.mix;
-        *r = ir + (pr * e - ir) * rep.mix;
+        m = rep.mix * (float)live_amt[EN_LA_MIX] * 0.01f;   /* Mix: under the live sound .. alone */
+        *l = il + (pl * e * rep.gain - il) * m;
+        *r = ir + (pr * e * rep.gain - ir) * m;
+    }
+    if (gate_on || gate_g < 1.0f) {              /* the gate key: the sound cut on the 32nds (2 ms edges) */
+        gate_g += ((gate_on && gate_shut ? 0.0f : 1.0f) - gate_g) * 0.012f;
+        if (!gate_on && gate_g > 0.999f)
+            gate_g = 1.0f;
+        *l *= gate_g;
+        *r *= gate_g;
     }
 }
 
@@ -2774,6 +2836,33 @@ static inline void cuts_sample(float *l, float *r)   /* one sample: record, play
     }
 }
 
+static int drums_rep_on(void) { return rep.drums && (rep.st == REP_REC || rep.st == REP_LOOP); }
+static void drums_repeat(uint32_t n)             /* the drums-alone repeat: on the drums' bus (padl, padr) */
+{
+    uint32_t j;
+    for (j = 0; j < n; j++) {
+        float il = padl[j], ir = padr[j];
+        if (rep.st == REP_REC) {
+            rb_write(rep.rb, il, ir);
+            if (!rep.rb->odd && --rep.left <= 0)
+                rep.st = REP_LOOP;
+        } else {
+            float pl, pr, e = fm_clampf(fm_minf(rep.pos, rep.len - rep.pos) * (1.0f / 64.0f), 0.0f, 1.0f), m;
+            rb_read(rep.rb, (float)rep.start + rep.pos, &pl, &pr);
+            rep.pos += 0.5f;
+            if (rep.pos >= rep.len) {
+                rep.pos -= rep.len;
+                rep.gain *= 1.0f - (float)live_amt[EN_LA_DECAY] * 0.006f;
+            }
+            en_rep_slice = (uint8_t)((float)en_rep_n * rep.pos / rep.len);
+            rep.mix = rep.size ? fm_minf(rep.mix + XF, 1.0f) : fm_maxf(rep.mix - XF, 0.0f);
+            m = rep.mix * (float)live_amt[EN_LA_MIX] * 0.01f;
+            padl[j] = il + (pl * e * rep.gain - il) * m;
+            padr[j] = ir + (pr * e * rep.gain - ir) * m;
+        }
+    }
+}
+
 static void control(uint32_t n);
 static uint32_t prof_acc[EN_NPROF];
 #define PROF(k)                                                                                                        \
@@ -2801,7 +2890,7 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
     render_drums(n);
     render_room(n);
     PROF(3);
-    live = tstop.on || rep.st == REP_REC || rep.st == REP_LOOP;
+    live = tstop.on || rep.st == REP_REC || rep.st == REP_LOOP || gate_on || gate_g < 1.0f;
     cuts = cut.type != CUT_NONE || cut.mix > 0.0f || cut.g != 1.0f || cuts_buffered();
     mst = m_hon || m_lon || m_don;
     if (!live && !cuts && !mst && wash_s <= 0.0f) {   /* nothing of v2 playing: the eras' one pass, as it was */

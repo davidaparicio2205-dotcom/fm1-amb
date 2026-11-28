@@ -32,7 +32,7 @@ static const uint8_t PAGE_NEXT[NPAGES] = {V_MIXER, V_PADTX, V_BELLTX, V_BASSTX, 
                                           V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_LIVE, V_SPACE};
 static int page_layers(int base) { return base == V_SPACE ? 3 : base == V_SETUP || base == V_COLOUR ? 1 : 2; }
 /* the four knobs of each page: a parameter, or one of these; and what the knob is called there */
-enum { K_LEDS = 100, K_CPU, K_NONE };
+enum { K_LEDS = 100, K_CPU, K_NONE, K_RMIX, K_RDEC };   /* K_RMIX, K_RDEC: LIVE's repeat mix and decay (never kept) */
 static const uint8_t VIEW_KNOB[NPAGES][4] = {
     {P_TEMPO, P_EVOLVE, P_MOTION, P_DRIFT},
     {P_PAD, P_SWELL, P_BRIGHT, P_PADTONE},
@@ -48,7 +48,7 @@ static const uint8_t VIEW_KNOB[NPAGES][4] = {
     {P_BDRIVE, P_BCUT, P_BSUB, P_BGRAIN},
     {P_KICK, P_SNARE, P_HATDEC, P_CRUSH},
     {P_HPF, P_LPF, P_RES, P_DRIVE},
-    {P_REPEAT, P_TSTOP, P_WASH, P_DJF},
+    {K_RMIX, K_RDEC, P_WASH, P_DJF},
 };
 static const char *const KNOB_LABEL[NPAGES][4] = {
     {"Tempo", "Evolve", "Motion", "Drift"},
@@ -65,7 +65,7 @@ static const char *const KNOB_LABEL[NPAGES][4] = {
     {"Drive", "Cutoff", "Sub", "Grain"},
     {"Kick", "Snare", "Hat decay", "Crush"},
     {"HP", "LP", "Res", "Drive"},
-    {"Repeat", "Stop", "Wash", "DJ filter"},
+    {"Mix", "Decay", "Wash", "DJ filter"},
 };
 
 #include "era_palette.h"                 /* the screen's colours: the four eras' (and the morph between them) */
@@ -166,11 +166,68 @@ static const char *mode_name(void)
     return proj.pool == EN_MODE_POOL[proj.par[P_MODE]] ? EN_MODE_NAME[proj.par[P_MODE]] : "Custom";
 }
 
+/* ----------------------------------------------------- LIVE on the keys --- */
+/* v2.1: on the Live layer the keys stop editing the scale and play LIVE, momentarily: a key sounds while it is held;
+ * let go, the live sound comes back on the grid. Of several held, the last pressed plays; let go, the one before it
+ * (if still held) plays again. The same notes by MIDI, on this layer only. The scale is never touched from here. */
+static const int8_t LIVE_KEY[NKEYS] = {     /* key (0 = F3) -> its action (amb.h EN_LK_*), -1 none */
+    EN_LK_REP4, EN_LK_REV, EN_LK_REP8, EN_LK_PITCH, EN_LK_REP16, EN_LK_DRUMS, EN_LK_REP32,    /* F3 .. B3 */
+    EN_LK_REP8T, EN_LK_CRUSH, EN_LK_STOP, EN_LK_GATE, EN_LK_STOPF,                           /* C4 .. E4 */
+    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+static const char *const LIVE_NAME[EN_LK_N] = {"REPEAT 1/4", "REPEAT 1/8", "REPEAT 1/16", "REPEAT 1/32",
+                                               "REPEAT 1/8T", "STOP", "STOP FAST", "REVERSE", "PITCH DOWN",
+                                               "DRUMS ONLY", "CRUSH", "GATE"};
+static struct {
+    int8_t held[8];                              /* the keys held, in the order pressed */
+    uint8_t n;
+    int16_t amt[2];                              /* Mix, Decay */
+} lv = {{0}, 0, {100, 0}};
+static void live_send(void)
+{
+    int a = lv.n ? LIVE_KEY[lv.held[lv.n - 1]] : EN_LK_NONE;
+    en_live_key(a);
+}
+static void live_press(int k)
+{
+    int i;
+    if (k < 0 || k >= NKEYS || LIVE_KEY[k] < 0)
+        return;
+    for (i = 0; i < lv.n; i++)
+        if (lv.held[i] == k)
+            return;
+    if (lv.n == 8)
+        return;
+    lv.held[lv.n++] = (int8_t)k;
+    live_send();
+}
+static void live_release(int k)
+{
+    int i, j;
+    for (i = 0; i < lv.n; i++)
+        if (lv.held[i] == k) {
+            for (j = i; j < lv.n - 1; j++)
+                lv.held[j] = lv.held[j + 1];
+            lv.n--;
+            live_send();
+            return;
+        }
+}
+static void live_neutral(void)                   /* everything of LIVE's keys and amounts back to neutral */
+{
+    lv.n = 0;
+    en_live_key(EN_LK_NONE);
+    lv.amt[0] = 100, lv.amt[1] = 0;
+    en_live_amt(EN_LA_MIX, 100);
+    en_live_amt(EN_LA_DECAY, 0);
+}
+
 /* ------------------------------------------------------------ values --- */
 static int knob_get(int k)
 {
     if (k < P_NPARAMS)
         return proj.par[k];
+    if (k == K_RMIX || k == K_RDEC)
+        return lv.amt[k - K_RMIX];
     if (k == K_LEDS)
         return proj.leds;
     if (k == K_CPU)
@@ -184,14 +241,14 @@ static void knob_range(int k, int *lo, int *hi)
         *hi = en_param_info(k)->hi;
     } else {
         *lo = 0;
-        *hi = k == K_LEDS ? 2 : k == K_CPU ? 100 : 0;
+        *hi = k == K_LEDS ? 2 : k == K_CPU || k == K_RMIX || k == K_RDEC ? 100 : 0;
     }
 }
 static const char *knob_name(int k)
 {
     if (k < P_NPARAMS)
         return en_param_info(k)->name;
-    return k == K_LEDS ? "Lights" : k == K_CPU ? "CPU" : "";
+    return k == K_LEDS ? "Lights" : k == K_CPU ? "CPU" : k == K_RMIX ? "Mix" : k == K_RDEC ? "Decay" : "";
 }
 static void knob_text(int k, char *b)
 {
@@ -202,8 +259,10 @@ static void knob_text(int k, char *b)
         const char *n = v == 2 ? "Keys" : v ? "On" : "Off";
         while ((*b++ = *n++))
             ;
-    } else if (k == K_CPU) {
+    } else if (k == K_CPU || k == K_RMIX || k == K_RDEC) {
         itoa_u((uint32_t)v, b);
+        if (k != K_CPU)
+            return;
         while (*b)
             b++;
         *b++ = '%';
@@ -229,6 +288,10 @@ static void knob_set(int k, int v)
             return;                              /* LIVE is played, never kept: nothing to save */
     } else if (k == K_LEDS) {
         proj.leds = (uint8_t)v;
+    } else if (k == K_RMIX || k == K_RDEC) {     /* LIVE's: played, never kept */
+        lv.amt[k - K_RMIX] = (int16_t)v;
+        en_live_amt(k == K_RMIX ? EN_LA_MIX : EN_LA_DECAY, v);
+        return;
     }
     mark_dirty();
 }
@@ -298,6 +361,7 @@ static void set_mode(int m)
 
 static void set_piece(int i)                    /* the piece playing kept as it is; piece i as it was left */
 {
+    live_neutral();
     project_piece(i);
     project_apply();
     en_seed(plat_ms());
@@ -311,6 +375,10 @@ static void set_piece(int i)                    /* the piece playing kept as it 
 /* ------------------------------------------------------------ buttons --- */
 static void set_view(int v)
 {
+    if (ui.view == V_LIVE && v != V_LIVE && lv.n) {   /* leaving Live: the keys let go (the scale is theirs again) */
+        lv.n = 0;
+        en_live_key(EN_LK_NONE);
+    }
     ui.view = (uint8_t)v;
     ui.touched = -1;
 }
@@ -377,7 +445,12 @@ static void midi_in(void)
         uint32_t st = (pkt >> 8) & 0xFFu, n = (pkt >> 16) & 0x7Fu, v = pkt >> 24;
         if (st == 0xF8u || st == 0xFAu || st == 0xFBu || st == 0xFCu)
             en_clock(st == 0xF8u ? EN_CLK_TICK : st == 0xFAu ? EN_CLK_START : st == 0xFBu ? EN_CLK_CONTINUE : EN_CLK_STOP);
-        else if (st == 0x90u && v)
+        else if (ui.view == V_LIVE && (st == 0x90u || st == 0x80u)) {   /* Live: the same notes as its keys */
+            if (st == 0x90u && v)
+                live_press((int)n - 53);
+            else
+                live_release((int)n - 53);
+        } else if (st == 0x90u && v)
             toggle_note((int)(n % 12u));
     }
 }
@@ -430,9 +503,18 @@ static void input(void)
     }
     ch = keys ^ ui.keys;
     ui.keys = keys;
-    for (i = 0; i < NKEYS; i++)
-        if ((ch & keys) >> i & 1u)
+    for (i = 0; i < NKEYS; i++) {
+        if (!(ch >> i & 1u))
+            continue;
+        if (ui.view == V_LIVE) {                 /* Live: the keys play it, held */
+            if (keys >> i & 1u)
+                live_press((int)i);
+            else
+                live_release((int)i);
+        } else if (keys >> i & 1u) {
             toggle_note((int)((5u + i) % 12u));  /* key 0 is F3 */
+        }
+    }
     if (btn || keys || ch)
         ui.act_t = plat_ms();
     midi_in();
@@ -468,6 +550,7 @@ static void input(void)
         ui.btn_used |= 1u << B_SAVE;
         ui.help = 0;
         project_piece_reset();
+        live_neutral();
         project_apply();
         en_regrow();
         say("RESET", piece_name(proj.piece));
@@ -814,7 +897,7 @@ static int help_lines(int b, const char *l[HELP_LINES])
         case V_BASSTX: L("BASS TEXTURE"); L("DRIVE, CUTOFF, SUB,"); L(" GRAIN"); L("AGAIN: THE BASS"); break;
         case V_DRUMTX: L("DRUM TEXTURE"); L("KICK, SNARE, HAT DECAY,"); L(" CRUSH"); L("AGAIN: THE PULSE"); break;
         case V_MASTER: L("THE MASTER"); L("HIGH-PASS, LOW-PASS,"); L(" RESONANCE, DRIVE"); L("AGAIN: LIVE"); break;
-        case V_LIVE: L("LIVE, NEVER SAVED"); L("REPEAT, STOP, WASH,"); L(" DJ FILTER"); L("AGAIN: THE SPACE"); break;
+        case V_LIVE: L("LIVE: THE KEYS PLAY IT, HELD"); L("WHITE: REPEAT, STOP"); L("BLACK: VARIATIONS"); L("AGAIN: THE SPACE"); break;
         default: break;
         }
         return n;
