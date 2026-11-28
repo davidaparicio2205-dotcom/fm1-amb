@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Charles Vestal
- * Copyright (C) 2026 David (davidaparicio2205-dotcom): format 5, the older formats reset to the new recipes */
+ * Copyright (C) 2026 David (davidaparicio2205-dotcom): formats 5 and 6, the older formats reset to the new recipes */
 /* AMB-1 project: one flash object (OBJ_PROJ). A project of another format, or none, gives the
  * defaults. Part of the unity build, after app.h.
  *
@@ -14,11 +14,13 @@ static int global_par(int p) { return p == P_TUNE || p == P_MIDI; }
 
 static void recipe(int i, slot_t *s) { en_piece(i, s->par, &s->pool); }
 
-static void take(const slot_t *s)                /* a piece's settings into play, the globals kept */
+static void take(const slot_t *s)                /* a piece's settings into play, the globals kept, LIVE neutral */
 {
     int p;
     for (p = 0; p < P_NPARAMS; p++)
-        if (!global_par(p))
+        if (en_param_live(p))
+            proj.par[p] = en_param_info(p)->def;
+        else if (!global_par(p))
             proj.par[p] = s->par[p];
     proj.pool = s->pool;
 }
@@ -83,6 +85,7 @@ static int project_valid(void)                  /* an older format: the recipes 
  * piece would otherwise mask the new recipe of the piece now in its slot.) */
 #define V3_NPARAMS 23
 #define V4_NPARAMS 28
+#define V5_NPARAMS 33                            /* format 5: the eras before v2 (up to Trim) */
 typedef struct {
     int16_t par[V3_NPARAMS];
     uint16_t pool;
@@ -107,6 +110,18 @@ typedef struct {
     slot_v4_t slot[NPIECES];
     uint8_t rsv[16];
 } project_v4_t;
+typedef struct {
+    int16_t par[V5_NPARAMS];
+    uint16_t pool;
+} slot_v5_t;
+typedef struct {
+    uint32_t magic, format;
+    int16_t par[V5_NPARAMS];
+    uint16_t pool;
+    uint8_t leds, piece, rsv0[2];
+    slot_v5_t slot[NPIECES];
+    uint8_t rsv[16];
+} project_v5_t;
 
 static int16_t clampi(int v, int p)
 {
@@ -123,12 +138,46 @@ static void from_old(const int16_t *par, uint8_t leds, uint8_t piece)
     take(&proj.slot[proj.piece]);
 }
 
+/* format 5 (the eras before v2): the same pieces, so everything is kept; v2's settings (the master, the textures,
+ * the cuts) take each piece's recipe, which sounds as format 5 did (the cuts aside: the piece's own) */
+static int v5_ok(const int16_t *par)
+{
+    int i;
+    for (i = 0; i < V5_NPARAMS; i++)
+        if (par[i] < en_param_info(i)->lo || par[i] > en_param_info(i)->hi)
+            return 0;
+    return 1;
+}
+static int from_v5(const project_v5_t *o)
+{
+    int i, p;
+    if (!pool_ok(o->pool) || !v5_ok(o->par) || o->piece >= NPIECES)
+        return -1;
+    for (i = 0; i < NPIECES; i++)
+        if (!pool_ok(o->slot[i].pool) || !v5_ok(o->slot[i].par))
+            return -1;
+    project_defaults();
+    for (i = 0; i < NPIECES; i++) {
+        for (p = 0; p < V5_NPARAMS; p++)
+            proj.slot[i].par[p] = o->slot[i].par[p];
+        proj.slot[i].pool = o->slot[i].pool;
+    }
+    proj.leds = o->leds <= 2u ? o->leds : 1u;
+    proj.piece = o->piece;
+    take(&proj.slot[proj.piece]);
+    for (p = 0; p < V5_NPARAMS; p++)             /* the piece playing as it was left (the globals with it) */
+        proj.par[p] = o->par[p];
+    proj.pool = o->pool;
+    return 0;
+}
+
 int project_load(void)
 {
     static union {
         project_t now;
         project_v3_t v3;
         project_v4_t v4;
+        project_v5_t v5;
     } buf;
     int n;
     memset(&buf, 0, sizeof buf);
@@ -141,9 +190,19 @@ int project_load(void)
         from_old(buf.v4.par, buf.v4.leds, buf.v4.piece);
         return 0;
     }
+    if (n >= 8 && buf.now.magic == PROJ_MAGIC && buf.now.format == 5u) {
+        if (from_v5(&buf.v5) == 0)
+            return 0;
+        project_defaults();
+        return -1;
+    }
     proj = buf.now;
-    if (n >= 8 && project_valid())
+    if (n >= 8 && project_valid()) {
+        for (n = 0; n < P_NPARAMS; n++)          /* LIVE: neutral at every start */
+            if (en_param_live(n))
+                proj.par[n] = en_param_info(n)->def;
         return 0;
+    }
     project_defaults();
     return -1;
 }

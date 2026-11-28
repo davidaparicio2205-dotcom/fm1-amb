@@ -7,7 +7,7 @@
  * fundamental, the bass's attack and sustain, and how alike the pulse's bars are. Also the engine's host CPU time.
  *
  *   render PIECE SECONDS [--wav OUT.wav] [--solo pad|bells|bass|pulse] [--mode M] [--master Q12] [--json OUT.json]
- *          [--set P=V ...]   (parameter P, amb.h's P_*, at V)
+ *          [--set P=V ...] [--at T:P=V ...] [--cuts-off]   (parameter P, amb.h's P_*, at V; --at: from T seconds on)
  *
  * The metrics go to stdout (and OUT.json) as one JSON object. tools/render_all.sh runs every piece; tools/metrics.py
  * makes the table and checks the targets (docs/ERA_BIBLE.md, Acceptance). */
@@ -120,7 +120,8 @@ static double band_db(double lo, double hi, double tot)
 
 int main(int argc, char **argv)
 {
-    int piece, mode = -1, solo = -1, i, master = 1024, a, nset = 0, set_p[16], set_v[16];
+    int piece, mode = -1, solo = -1, i, master = 1024, a, nset = 0, set_p[16], set_v[16], nat = 0, at_p[256], at_v[256];
+    long at_f[256];
     double secs;
     const char *wav = 0, *json = 0;
     FILE *wf = 0, *jf = 0;
@@ -154,6 +155,16 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[a], "--set") && a + 1 < argc && nset < 16) {   /* --set P=V: parameter P (amb.h) */
             set_p[nset] = atoi(argv[++a]);
             set_v[nset++] = atoi(strchr(argv[a], '=') ? strchr(argv[a], '=') + 1 : "0");
+        } else if (!strcmp(argv[a], "--cuts-off") && nset < 16) {   /* the era's cuts off (the null test) */
+            set_p[nset] = P_CUTS;
+            set_v[nset++] = 0;
+        } else if (!strcmp(argv[a], "--at") && a + 1 < argc && nat < 256) {   /* --at T:P=V: at T seconds, P to V */
+            const char *t = argv[++a], *c = strchr(t, ':'), *e = strchr(t, '=');
+            if (c && e) {
+                at_f[nat] = (long)(atof(t) * SR);
+                at_p[nat] = atoi(c + 1);
+                at_v[nat++] = atoi(e + 1);
+            }
         } else if (!strcmp(argv[a], "--solo") && a + 1 < argc) {
             const char *s = argv[++a];
             for (i = 0; i < 4; i++)
@@ -205,6 +216,9 @@ int main(int argc, char **argv)
     while (done < frames) {
         int n = 256, j;
         clock_t t0 = clock();
+        for (j = 0; j < nat; j++)
+            if (at_f[j] >= done && at_f[j] < done + n)
+                en_set(at_p[j], at_v[j]);
         en_render(buf, (uint32_t)n, (uint32_t)master);
         {
             uint32_t s2 = en_chord_root;

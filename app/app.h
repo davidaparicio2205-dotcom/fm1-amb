@@ -24,7 +24,8 @@ void app_splash(void);
 enum { OBJ_PROJ, OBJ_PANEL, OBJ_NOBJ };
 #define APP_STORE_MAP {0xFC000u, 0xDC000u}
 #define PROJ_MAGIC 0x314F4E45u           /* "ENO1" */
-#define PROJ_FORMAT 5u                   /* 5: the eras (colour settings, Pattern 0..7, Trim); 3 and 4 keep the
+#define PROJ_FORMAT 6u                   /* 6: v2 (the master, the textures, the cuts, LIVE: never kept); 5 (the
+                                          * eras) is kept whole, v2's settings from the recipes; 3 and 4 keep the
                                           * player's own (Tune, MIDI out, lights, piece) over the new recipes;
                                           * anything else gives the defaults */
 #define NPIECES EN_NPIECES

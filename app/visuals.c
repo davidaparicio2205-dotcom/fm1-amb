@@ -673,9 +673,18 @@ static void draw_scene(void)
     era_veil();
 }
 
+/* what the emulator gate reads (tools/emulator_check.sh, tools/emu_diag.py): fm1-live's RAM dump is searched for
+ * the magic. The audio load (now, at its worst), the xruns, the main band's frame rate (now, its lowest a second
+ * after the first 5 s), and the render's parts at their worst (ticks of 1/24 us a render: amb.h, en_prof_*) */
+static volatile struct {
+    char magic[8];
+    uint32_t cpu_now, cpu_max, xruns, fps, fps_min, view, prof_max[EN_NPROF], prof_last[EN_NPROF];
+} hl_diag = {{'H', 'L', 'D', 'I', 'A', 'G', '0', '1'}, 0, 0, 0, 0, 999, 0, {0}, {0}};
+
 static void vis_tick(void)                       /* once a frame: the breath, the frame rate */
 {
     uint32_t now = plat_ms();
+    int i;
     vis.breath = 0.5f + 0.5f * slow(1.0f / 9.0f, 0.0f);
     if (plat_cpu_pct() > vis.cpu_max)
         vis.cpu_max = plat_cpu_pct();
@@ -683,6 +692,17 @@ static void vis_tick(void)                       /* once a frame: the breath, th
         vis.fps = vis.frames * 1000u / (now - vis.fps_t);
         vis.frames = 0;
         vis.fps_t = now;
+        if (now > 5000u && vis.fps < hl_diag.fps_min)
+            hl_diag.fps_min = vis.fps;
+    }
+    hl_diag.cpu_now = plat_cpu_pct();
+    hl_diag.cpu_max = vis.cpu_max;
+    hl_diag.xruns = plat_xruns();
+    hl_diag.fps = vis.fps;
+    hl_diag.view = ui.view;
+    for (i = 0; i < EN_NPROF; i++) {
+        hl_diag.prof_max[i] = en_prof_max[i];
+        hl_diag.prof_last[i] = en_prof_last[i];
     }
 }
 

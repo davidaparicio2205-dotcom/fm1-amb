@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 Charles Vestal */
+ * Copyright (C) 2026 Charles Vestal
+ * Copyright (C) 2026 David (davidaparicio2205-dotcom): the render's parts timed */
 /* AMB-1 on fm1-base: the app's unity build (compiled into fm1-base's, after the platform) and the glue between
  * fm1-base's contract (app.h) and AMB-1's parts: the project (project.c), the UI (ui.c) and the engine (dsp/amb.c,
  * its own -O2 unit). */
@@ -13,6 +14,7 @@ void en_midi_out(uint32_t st, uint32_t d1, uint32_t d2) { plat_midi_out(st >> 4 
 void app_init(void)
 {
     en_init();
+    en_ticks = plat_ticks24;             /* the render's parts timed (Setup, the emulator gate) */
     project_load();                      /* defaults when nothing (or another format) is saved */
     project_apply();
 }
