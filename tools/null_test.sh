@@ -1,12 +1,13 @@
 #!/bin/sh
 # SPDX-License-Identifier: MPL-2.0
 # Copyright (C) 2026 David (davidaparicio2205-dotcom)
-# The null test: v2's engine at rest (every v2 setting at its default, the era's cuts off) renders every piece sample
-# for sample as the engine of REF did (a git ref: the eras before v2, backup-eras), the same seed, the same compiler.
+# The null test: this engine at rest renders every piece sample for sample as the engine of REF did, the same seed, the
+# same compiler. REF backup-v2 (v2): at the recipes, and with the cuts off. REF backup-eras (before v2): this side's
+# cuts off (the eras had none).
 #   tools/null_test.sh [REF] [SECONDS]
 set -eu
 cd "$(dirname "$0")/.."
-REF="${1:-backup-eras}"
+REF="${1:-backup-v2}"
 SECS="${2:-30}"
 CC="${CC:-cc}"
 T="app/build/null"
@@ -19,15 +20,25 @@ FL="-O2 -ffp-contract=off -std=c99 -DEN_HOST -Ibase/include"
 $CC $FL -I"$T/ref/app/dsp" -o "$T/render_ref" "$T/ref/tests/host/render.c" "$T/ref/app/dsp/amb.c" -lm
 $CC $FL -Iapp/dsp -o "$T/render_v2" tests/host/render.c app/dsp/amb.c -lm
 fail=0
-for p in 0 1 2 3 4 5 6 7; do
-    "$T/render_ref" $p "$SECS" --wav "$T/ref$p.wav" > /dev/null
-    "$T/render_v2" $p "$SECS" --wav "$T/v2$p.wav" --cuts-off > /dev/null
-    if cmp -s "$T/ref$p.wav" "$T/v2$p.wav"; then
-        echo "  null  piece $p: identical"
-    else
-        echo "  DIFF  piece $p"
-        fail=1
-    fi
+# a REF that knows the era's cuts (v2 on): compared with its recipes as they are, and with the cuts off; one from
+# before them (the eras): with the cuts off on this side only
+if grep -q -- "--cuts-off" "$T/ref/tests/host/render.c"; then MODES="recipe cuts-off"; else MODES="eras"; fi
+for m in $MODES; do
+    for p in 0 1 2 3 4 5 6 7; do
+        case $m in
+        recipe) a=""; b="" ;;
+        cuts-off) a="--cuts-off"; b="--cuts-off" ;;
+        eras) a=""; b="--cuts-off" ;;
+        esac
+        "$T/render_ref" $p "$SECS" --wav "$T/ref$p.wav" $a > /dev/null
+        "$T/render_v2" $p "$SECS" --wav "$T/v2$p.wav" $b > /dev/null
+        if cmp -s "$T/ref$p.wav" "$T/v2$p.wav"; then
+            echo "  null  piece $p ($m): identical"
+        else
+            echo "  DIFF  piece $p ($m)"
+            fail=1
+        fi
+    done
 done
-[ $fail -eq 0 ] && echo "null test: v2 at rest is the eras' render, sample for sample" || echo "NULL TEST FAILED"
+[ $fail -eq 0 ] && echo "null test: at rest, the render of $REF, sample for sample" || echo "NULL TEST FAILED"
 exit $fail

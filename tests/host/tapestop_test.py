@@ -1,0 +1,120 @@
+# SPDX-License-Identifier: MPL-2.0
+# Copyright (C) 2026 David (davidaparicio2205-dotcom)
+"""v2.1, the tape stop never hangs (it fell silent and stayed so): the engine's own render (tests/host/render.c),
+Static Folk, the stop at 100 for 30 s and let go, 100 times in a row; and once, after running out of tape, eased to a
+slower but audible speed (30) instead of let go. Each time the sound must be back within 300 ms (10 ms windows within
+10 dB of the piece's level before the stop), nothing non-finite, no click (the largest sample-to-sample step at most
+twice the piece's own without any stop), and never a silence that stays.
+
+    python3 tests/host/tapestop_test.py RENDER_BINARY
+"""
+import array
+import json
+import math
+import os
+import subprocess
+import sys
+import tempfile
+import wave
+
+R = sys.argv[1]
+P_TSTOP = 55
+SR = 44100
+PIECE = 7
+CYCLES = 100
+HOLD, BACK, LEAD = 30.0, 1.5, 4.0
+
+
+def render(args, wav):
+    out = subprocess.run([R, str(PIECE)] + args + ["--master", "2048", "--wav", wav], capture_output=True, text=True,
+                         check=True).stdout
+    return json.loads(out)
+
+
+def windows(wav):
+    """per 10 ms: RMS (mono), and the largest step between samples over the file"""
+    w = wave.open(wav)
+    n = w.getnframes()
+    rms, step, prev = [], 0, None
+    blk = SR // 100
+    while True:
+        raw = w.readframes(blk * 50)
+        if not raw:
+            break
+        a = array.array("h")
+        a.frombytes(raw)
+        m = [(a[i] + a[i + 1]) * 0.5 for i in range(0, len(a), 2)]
+        for k in range(0, len(m) - blk + 1, blk):
+            seg = m[k:k + blk]
+            rms.append(math.sqrt(sum(x * x for x in seg) / blk) / 32768.0)
+        for x in m:
+            if prev is not None and abs(x - prev) > step:
+                step = abs(x - prev)
+            prev = x
+    return rms, step / 32768.0, n
+
+
+def db(x):
+    return 20.0 * math.log10(max(x, 1e-9))
+
+
+def main():
+    tmp = tempfile.mkdtemp()
+    fails = []
+    # the piece without any stop: its own largest step
+    total = LEAD + CYCLES * (HOLD + BACK) + 2.0
+    base = os.path.join(tmp, "base.wav")
+    render([str(LEAD + 8.0)], base)
+    rb, step0, _ = windows(base)
+    os.remove(base)
+    # 100 stops held 30 s, let go
+    at, t = [], LEAD
+    for _ in range(CYCLES):
+        at += ["--at", f"{t:.3f}:{P_TSTOP}=100", "--at", f"{t + HOLD:.3f}:{P_TSTOP}=0"]
+        t += HOLD + BACK
+    wav = os.path.join(tmp, "stops.wav")
+    d = render([f"{total:.1f}"] + at, wav)
+    if d["nonfinite"]:
+        fails.append(f"{d['nonfinite']} non-finite samples")
+    rms, step, _ = windows(wav)
+    os.remove(wav)
+    if step > 2.0 * step0:
+        fails.append(f"a click: the largest step {step:.3f}, the piece's own {step0:.3f}")
+    worst = 0.0
+    t = LEAD
+    for c in range(CYCLES):
+        before = sum(rms[int((t - 1.0) * 100):int(t * 100)]) / 100.0
+        rel = t + HOLD
+        k0, back_at = int(rel * 100), None
+        for k in range(k0, min(k0 + int(BACK * 100), len(rms))):
+            if db(rms[k]) >= db(before) - 10.0:
+                back_at = (k - k0) * 0.01
+                break
+        if back_at is None or back_at > 0.30:
+            fails.append(f"stop {c + 1}: not back within 300 ms ({'never' if back_at is None else f'{back_at:.2f} s'})")
+        else:
+            worst = max(worst, back_at)
+        tail = rms[k0 + 40:k0 + int(BACK * 100) - 5]
+        if tail and min(db(x) for x in tail) < db(before) - 40.0:
+            fails.append(f"stop {c + 1}: a silence after it came back")
+        t += HOLD + BACK
+    # run out of tape, then eased to 30 (slower, still sounding), not let go
+    wav = os.path.join(tmp, "ease.wav")
+    render(["40", "--at", f"{LEAD}:{P_TSTOP}=100", "--at", f"{LEAD + 25.0}:{P_TSTOP}=30"], wav)
+    rms, _, _ = windows(wav)
+    os.remove(wav)
+    before = sum(rms[int((LEAD - 1.0) * 100):int(LEAD * 100)]) / 100.0
+    k0 = int((LEAD + 25.0) * 100)
+    seg = rms[k0 + 30:k0 + 500]
+    if not seg or max(db(x) for x in seg) < db(before) - 30.0:
+        fails.append("eased from a full stop to 30: still silent after 5 s")
+    print(f"tape stop: {CYCLES} stops of {HOLD:.0f} s, back within {worst * 1000:.0f} ms at worst; the largest step "
+          f"{step:.3f} (the piece's own {step0:.3f})")
+    for f in fails[:12]:
+        print("  FAIL " + f)
+    print("tape stop: ok" if not fails else f"TAPE STOP FAILED ({len(fails)})")
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

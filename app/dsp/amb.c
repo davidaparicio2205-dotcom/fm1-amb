@@ -1645,16 +1645,16 @@ static void drain(void)
 #ifndef HL_CRUSH_SR
 #define HL_CRUSH_SR 1                            /* 3rd: 0 keeps Crush's bits, without its sample hold */
 #endif
-/* the guard: the same order, but only while the render needs it (the device times its render: en_ticks). When the
- * render's own load, smoothed as the platform's (16 blocks), passes 64 % of its time, the next of v2's costs is set
- * aside (one a 50 ms); under 52 % for 8 s, the last set aside comes back (slowly: a piece's busy moments come back). Steps: 1 Air, 2 the high-pass's resonance
- * (one pole), 3 Crush's sample hold, 4 new cuts, 5 the bass's Grain and Drive, 6 Wash (it fades), 7 the master's
- * Drive (it glides off), 8 the master's filters (they glide open). LIVE's repeat and stop and everything of the eras
- * are never touched. 0: none */
+/* the guard (v2.1): only against a real risk of an xrun. The device times its render (en_ticks: TIMER4, 24 MHz, the
+ * block's real time the budget). When the render's load, smoothed as the platform's (16 blocks), passes 88 %, or one
+ * block alone passes 95 %, the least audible of v2's costs is set aside, one at a time (one a block at most): 1 Air,
+ * 2 Crush's sample hold, 3 new cuts (and the cut buffer's recording), 4 the bass's Grain and Drive. Under 75 % for 2 s
+ * the last comes back. What the player is turning (the master, the DJ filter, Wash, LIVE) is never touched, nor the
+ * eras' sound; the header shows a small mark while anything is set aside. 0: no guard */
 #ifndef HL_GUARD
 #define HL_GUARD 1
 #endif
-static uint8_t guard;                            /* how many steps are set aside now (0: none) */
+static uint8_t guard;                            /* how many steps are set aside now (0: none, at most 4) */
 volatile uint8_t en_guard;                       /* (for the screen and the gate) */
 #define BLK 256
 static float mixl[BLK], mixr[BLK], rsend[BLK], esend[BLK], gsend[BLK];   /* gsend: the snare's, to its room */
@@ -1944,11 +1944,11 @@ static void render_bass(uint32_t n)
             const float s1 = sine(ph);
             float x = s1 * 0.70f + sine(ph * 0.5f + 0.25f) * sub + sine(ph * 2.0f) * 0.30f +
                       sine(ph * 3.0f) * (0.08f + 0.2f * gr);
-            if (gr > 0.0f && guard < 5) {        /* Grain: the 4th and 5th (Chebyshev, from the fundamental: no table) */
+            if (gr > 0.0f && guard < 4) {        /* Grain: the 4th and 5th (Chebyshev, from the fundamental: no table) */
                 const float q2 = s1 * s1;
                 x += gr * (0.22f * (8.0f * q2 * q2 - 8.0f * q2 + 1.0f) + 0.15f * s1 * (16.0f * q2 * q2 - 20.0f * q2 + 5.0f));
             }
-            if (par[P_BDRIVE] && guard < 5)      /* Drive: a soft clip, its peak kept */
+            if (par[P_BDRIVE] && guard < 4)      /* Drive: a soft clip, its peak kept */
                 x = softclip(x * gd) * mk;
             blp += lc * (x - blp);               /* Cutoff: one pole, 60 Hz .. open */
             x = blp;
@@ -2208,7 +2208,7 @@ static void render_drums(uint32_t n)
         static float hl, hr;
         static int hc;
         const float c = (float)par[P_CRUSH] * 0.01f, q = fm_exp2f(15.0f - 11.0f * c), iq = 1.0f / q;
-        const int hold = HL_CRUSH_SR && guard < 3 ? 1 + (int)(c * 7.0f) : 1;
+        const int hold = HL_CRUSH_SR && guard < 2 ? 1 + (int)(c * 7.0f) : 1;
         for (j = 0; j < n; j++) {
             if (++hc >= hold) {
                 hc = 0;
@@ -2259,9 +2259,7 @@ static void master_chunk(uint32_t n)             /* once a chunk: the targets gl
 {
     const float k = fm_minf((float)n * (1.0f / (0.02f * EN_SR)), 1.0f);
     float ht = (float)par[P_HPF] * 0.01f, lt = (float)(100 - par[P_LPF]) * 0.01f, q, dt;
-    const int dj = guard >= 8 ? 0 : par[P_DJF];
-    if (guard >= 8)                              /* the guard's last step: the filters glide open, then rest */
-        ht = lt = 0.0f;
+    const int dj = par[P_DJF];
     if (dj > 0)
         ht = fm_maxf(ht, (float)dj * 0.017f);    /* the DJ's right: the high-pass up to ~1.1 kHz */
     if (dj < 0)
@@ -2284,7 +2282,7 @@ static void master_chunk(uint32_t n)             /* once a chunk: the targets gl
     }
     q = 0.7071f + (float)par[P_RES] * 0.053f;    /* Q 0.7 .. 6 */
     {
-        const uint8_t one = !HL_HP_RES || guard >= 2;
+        const uint8_t one = !HL_HP_RES;
         if (one != m_hp1)                        /* changing kind: the states start clean */
             m_hz[0][0] = m_hz[0][1] = m_hz[1][0] = m_hz[1][1] = 0.0f;
         m_hp1 = one;
@@ -2296,17 +2294,17 @@ static void master_chunk(uint32_t n)             /* once a chunk: the targets gl
     if (m_lon)
         svfc_set(&m_lpc, lp_hz(m_lx), 1.0f / q);
     m_comp = 1.0f / (1.0f + 0.3f * (q - 0.7071f));   /* the resonance's peak, paid for in level */
-    dt = par[P_DRIVE] > 0 && guard < 7 ? fm_db2lin((float)par[P_DRIVE] * 0.18f) : 1.0f;   /* to +18 dB */
+    dt = par[P_DRIVE] > 0 ? fm_db2lin((float)par[P_DRIVE] * 0.18f) : 1.0f;   /* to +18 dB */
     m_dr += (dt - m_dr) * k;
-    if ((par[P_DRIVE] == 0 || guard >= 7) && m_dr < 1.001f) {
+    if (par[P_DRIVE] == 0 && m_dr < 1.001f) {
         m_dr = 1.0f;
         m_don = 0;
     } else {
         m_don = 1;
         m_mk = fm_powf(m_dr, -0.9f);            /* level near the piece's own, the clip's ceiling 0.15 */
     }
-    wash_s += ((guard >= 6 ? 0.0f : (float)par[P_WASH] * 0.01f) - wash_s) * fm_minf((float)n * (1.0f / (0.08f * EN_SR)), 1.0f);
-    if ((par[P_WASH] == 0 || guard >= 6) && wash_s < 0.001f)
+    wash_s += ((float)par[P_WASH] * 0.01f - wash_s) * fm_minf((float)n * (1.0f / (0.08f * EN_SR)), 1.0f);
+    if (par[P_WASH] == 0 && wash_s < 0.001f)
         wash_s = 0.0f;
 }
 
@@ -2388,9 +2386,13 @@ static struct {
     float len, pos, mix;                         /* the slice's frames, where in it, live (0) .. repeat (1) */
     int start, left;                             /* its first frame; frames still to record */
 } rep;
+/* the tape stop (v2.1): it slows on its curve (0.25 s; 0.08 s fast) down to a twentieth of the speed, never to a dead
+ * stop; let go, it spins up (40 ms) and crossfades back to the live sound (20 ms). When the reading would run out of
+ * tape it jumps back near the writing through a 3 ms dip: never a silence that stays */
 static struct {
-    uint8_t on, dead;                            /* dead: the tape ran out (stopped), silent until let go */
-    float rd, spd, mix;                          /* the read frame, the speed (1 .. 0), live (0) .. tape (1) */
+    uint8_t on, fast;                            /* fast: the quick stop (a key's) */
+    int16_t dip;                                 /* samples left of a re-catch's dip (128: out, jump, in) */
+    float rd, spd, mix;                          /* the read frame, the speed (1 .. 0.05), live (0) .. tape (1) */
 } tstop;
 
 static int rep_fits(int size, int *len)          /* the slice for a size, in frames, if its buffer holds it */
@@ -2478,14 +2480,15 @@ static void live_chunk(uint32_t n)               /* once a chunk: who has the ta
     /* the tape stop: its speed glides (0.25 s) to 1 - Stop */
     if (stop > 0 && tape_hold && !tstop.on) {
         tstop.on = 1;
-        tstop.dead = 0;
+        tstop.dip = 0;
         tstop.rd = (float)(rb_tape.w >= 4 ? rb_tape.w - 4 : rb_tape.w - 4 + rb_tape.n);
         tstop.spd = 1.0f;
         tstop.mix = 0.0f;
     }
     if (tstop.on) {
-        float tgt = stop > 0 ? 1.0f - (float)stop * 0.01f : 1.0f;
-        tstop.spd += (tgt - tstop.spd) * fm_minf((float)n * (1.0f / (0.25f * EN_SR)), 1.0f);
+        float tgt = stop > 0 ? 0.05f + 0.95f * (1.0f - (float)stop * 0.01f) : 1.0f,
+              tau = stop > 0 ? (tstop.fast ? 0.08f : 0.25f) : 0.04f;
+        tstop.spd += (tgt - tstop.spd) * fm_minf((float)n / (tau * EN_SR), 1.0f);
         if (stop == 0 && tstop.mix <= 0.0f)
             tstop.on = 0, tstop.spd = 1.0f;
     }
@@ -2497,22 +2500,29 @@ static inline void live_sample(float *l, float *r)   /* one sample of LIVE: the 
 {
     const float il = *l, ir = *r;
     if (tstop.on) {
-        float tl, tr, lag;
+        float tl, tr, lag, g = 1.0f;
         rb_write(&rb_tape, il, ir);
         lag = (float)rb_tape.w - tstop.rd;
         if (lag < 0.0f)
             lag += (float)rb_tape.n;
-        if (lag > (float)(rb_tape.n - 64))
-            tstop.dead = 1;
-        if (!tstop.dead) {                       /* still on the tape: read it slowed */
-            rb_read(&rb_tape, tstop.rd, &tl, &tr);
-            tstop.rd += 0.5f * tstop.spd;
-            if (tstop.rd >= (float)rb_tape.n)
-                tstop.rd -= (float)rb_tape.n;
-        } else {                                 /* run out: stopped, silent */
-            tl = tr = 0.0f;
+        if (!tstop.dip && lag > (float)(rb_tape.n - 512))
+            tstop.dip = 128;                     /* about to run out of tape: a re-catch */
+        if (tstop.dip) {                         /* out in 64 samples, the jump, in again */
+            if (tstop.dip == 64)
+                tstop.rd = (float)(rb_tape.w >= 8 ? rb_tape.w - 8 : rb_tape.w - 8 + rb_tape.n);
+            g = (float)(tstop.dip > 64 ? tstop.dip - 64 : 64 - tstop.dip) * (1.0f / 64.0f);
+            tstop.dip--;
         }
-        tstop.mix = par[P_TSTOP] > 0 ? fm_minf(tstop.mix + XF, 1.0f) : fm_maxf(tstop.mix - XF * 0.3f, 0.0f);
+        rb_read(&rb_tape, tstop.rd, &tl, &tr);
+        tl *= g;
+        tr *= g;
+        tstop.rd += 0.5f * tstop.spd;
+        if (tstop.rd >= (float)rb_tape.n)
+            tstop.rd -= (float)rb_tape.n;
+        if (par[P_TSTOP] > 0)                    /* in: 3 ms; out once spun up again: 20 ms */
+            tstop.mix = fm_minf(tstop.mix + XF, 1.0f);
+        else if (tstop.spd > 0.98f)
+            tstop.mix = fm_maxf(tstop.mix - XF * 0.15f, 0.0f);
         *l = il + (tl - il) * tstop.mix;
         *r = ir + (tr - ir) * tstop.mix;
         return;
@@ -2576,7 +2586,7 @@ static struct {
 
 static int cuts_buffered(void)                   /* this era's cuts play from the cut buffer, and it is theirs */
 {
-    return par[P_CUTS] > 0 && par[P_CUTSTYLE] >= 2 && !tstop.on && !(rep.st != REP_IDLE && rep.rb == &rb_cut) && guard < 4;
+    return par[P_CUTS] > 0 && par[P_CUTSTYLE] >= 2 && !tstop.on && !(rep.st != REP_IDLE && rep.rb == &rb_cut) && guard < 3;
 }
 
 static void cut_mark(int32_t delay)              /* the host's grid check: a cut starts delay samples from now */
@@ -2604,7 +2614,7 @@ static void cuts_bell(int l, int n, float vel, int32_t wait)   /* Long Glow: the
     const float c = (float)par[P_CUTS] * 0.01f;
     int r, reps;
     (void)wait;
-    if ((float)(cut_rnd() & 0xFFFFu) >= c * 0.45f * 65536.0f || guard >= 4)
+    if ((float)(cut_rnd() & 0xFFFFu) >= c * 0.45f * 65536.0f || guard >= 3)
         return;
     reps = 1 + (c > 0.5f) + (c > 0.85f);
     bell_rs = 1.6f;
@@ -2623,7 +2633,7 @@ static void cuts_grid(int at)
     uint32_t h;
     if (at == 0 && step == 0 && (cut_bar++ & 7u) == 0u)
         cut_seed = cut_rnd();                    /* a new phrase: a new pattern of cuts */
-    if (c <= 0.0f || style == 1 || tstop.on || (rep.st != REP_IDLE && rep.rb == &rb_cut) || guard >= 4)
+    if (c <= 0.0f || style == 1 || tstop.on || (rep.st != REP_IDLE && rep.rb == &rb_cut) || guard >= 3)
         return;
     if (cut.type != CUT_NONE || (style == 0 && at != 0))
         return;
@@ -3005,19 +3015,30 @@ void en_render(int32_t *out, uint32_t n, uint32_t gain_q12)
             tot += prof_acc[i];
         }
 #if HL_GUARD
+#ifdef EN_HOST
+        if (en_host.fake_load > 0.0f)            /* the host's tests: a load the guard believes */
+            tot = (uint32_t)(en_host.fake_load * (float)frames0 * (24000000.0f / EN_SR));
+        if ((en_ticks || en_host.fake_load > 0.0f) && frames0) {
+#else
         if (en_ticks && frames0) {               /* the guard: the render's load, as the platform smooths its own */
+#endif
             static float gl;
             static uint32_t since;
-            gl += ((float)tot / ((float)frames0 * (24000000.0f / EN_SR)) - gl) * 0.0625f;
+            const float now = (float)tot / ((float)frames0 * (24000000.0f / EN_SR));   /* this block's: its real time */
+            gl += (now - gl) * 0.0625f;
             since += frames0;
-            if (gl > 0.64f && guard < 8 && since > (uint32_t)(0.05f * EN_SR)) {
+            if ((gl > 0.88f || now > 0.95f) && guard < 4 && since >= BLK) {
                 guard++;
                 since = 0;
-            } else if (gl < 0.52f && guard > 0 && since > (uint32_t)(8.0f * EN_SR)) {
+            } else if (gl < 0.75f && guard > 0 && since > (uint32_t)(2.0f * EN_SR)) {
                 guard--;
                 since = 0;
             }
             en_guard = guard;
+#ifdef EN_HOST
+            if (guard > en_host.guard_max)
+                en_host.guard_max = guard;
+#endif
         }
 #else
         (void)tot, (void)frames0;

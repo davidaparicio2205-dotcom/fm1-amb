@@ -690,6 +690,7 @@ static void draw_header(void)
                       (uint32_t)proj.par[P_TEMPO] | (ui.view == V_SETUP ? plat_cpu_pct() << 8 : 0u) |
                       (uint32_t)(batt() + 1) << 24);
     h = hash(h, vis.sig ^ (ui.view == V_SETUP ? vis.fps << 16 : 0u));
+    h = hash(h, en_guard);
     if (msg)
         h = hash(hash(h, (uint32_t)ui.msg[0][0] << 8 | ui.msg[0][1]), ui.msg_until);
     if (en_playing)
@@ -706,6 +707,11 @@ static void draw_header(void)
         if (batt() >= 0) {
             x -= BATT_W;
             draw_batt(x, batt());
+            x -= 6;
+        }
+        if (en_guard) {                            /* the CPU guard has set something aside: said, not hidden */
+            x -= text_w(&FONT_XS, "LOAD") + 4;
+            cv_text(x, 8, &FONT_XS, "LOAD", K_ACC);
             x -= 6;
         }
         if (ui.dirty) {                            /* unsaved */

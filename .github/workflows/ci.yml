@@ -34,8 +34,10 @@ jobs:
           python3 -m pip install -q Pillow
       - name: Engine, simulator and scenarios
         run: sh tests/run_tests.sh
-      - name: Null test (v2 at rest against the eras before v2, sample for sample)
+      - name: Null test (at rest against v2 and against the eras, sample for sample)
         run: |
+          git fetch -q --depth 1 origin backup-v2
+          sh tools/null_test.sh FETCH_HEAD 30
           git fetch -q --depth 1 origin backup-eras
           sh tools/null_test.sh FETCH_HEAD 30
       - name: Render metrics (60 s a piece)

@@ -118,7 +118,7 @@ extern volatile float en_pad_amp[EN_NPAD];     /* and how loud */
 extern volatile float en_meter[4];             /* the layers' levels now (pad, bells, bass, pulse), 0..~1, for the mixer */
 extern volatile uint8_t en_rep_slice, en_rep_n;/* LIVE's repeat: the slice playing (0..n-1) of n, 0 n: none */
 extern volatile float en_tape_speed;           /* LIVE's tape stop: 1 running .. 0 stopped */
-extern volatile uint8_t en_guard;              /* the CPU guard: how many of v2's costs are set aside now (0..8) */
+extern volatile uint8_t en_guard;              /* the CPU guard: how many of v2's costs are set aside now (0..4) */
 /* the render's cost by part, in ticks of en_ticks (the device's plat_ticks24): the last render's, and the largest since
  * en_prof_reset; parts: pad, bass, bells, drums (and the room), space (echo, plate), master and LIVE, cuts. */
 #define EN_NPROF 7
@@ -152,6 +152,8 @@ typedef struct {
     /* the era's cuts (tools/metrics.py, "cuts on the grid"): how many, how many started off the grid (by more than 1 ms
      * from a 32nd), and, a bar each (to 1024 bars), the 32nds of the bar where a cut started */
     uint32_t frames, cuts, cuts_off_grid, nbars;
+    float fake_load;                             /* > 0: the guard sees this load (of a block) instead of timing it */
+    uint32_t guard_max;                          /* the guard's most steps set aside */
     uint32_t bar_cuts[1024];
 } en_host_stats_t;
 extern en_host_stats_t en_host;
