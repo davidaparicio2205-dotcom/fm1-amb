@@ -1646,10 +1646,11 @@ static void drain(void)
 #define HL_CRUSH_SR 1                            /* 3rd: 0 keeps Crush's bits, without its sample hold */
 #endif
 /* the guard: the same order, but only while the render needs it (the device times its render: en_ticks). When the
- * render's own load, smoothed as the platform's (16 blocks), passes 74 % of its time, the next of v2's costs is set
- * aside (one a 0.15 s); under 60 % for 3 s, the last set aside comes back. Steps: 1 Air, 2 the high-pass's resonance
+ * render's own load, smoothed as the platform's (16 blocks), passes 68 % of its time, the next of v2's costs is set
+ * aside (one a 50 ms); under 55 % for 3 s, the last set aside comes back. Steps: 1 Air, 2 the high-pass's resonance
  * (one pole), 3 Crush's sample hold, 4 new cuts, 5 the bass's Grain and Drive, 6 Wash (it fades), 7 the master's
- * Drive (it glides off). LIVE's repeat and stop, the filters and everything of the eras are never touched. 0: none */
+ * Drive (it glides off), 8 the master's filters (they glide open). LIVE's repeat and stop and everything of the eras
+ * are never touched. 0: none */
 #ifndef HL_GUARD
 #define HL_GUARD 1
 #endif
@@ -2258,7 +2259,9 @@ static void master_chunk(uint32_t n)             /* once a chunk: the targets gl
 {
     const float k = fm_minf((float)n * (1.0f / (0.02f * EN_SR)), 1.0f);
     float ht = (float)par[P_HPF] * 0.01f, lt = (float)(100 - par[P_LPF]) * 0.01f, q, dt;
-    const int dj = par[P_DJF];
+    const int dj = guard >= 8 ? 0 : par[P_DJF];
+    if (guard >= 8)                              /* the guard's last step: the filters glide open, then rest */
+        ht = lt = 0.0f;
     if (dj > 0)
         ht = fm_maxf(ht, (float)dj * 0.017f);    /* the DJ's right: the high-pass up to ~1.1 kHz */
     if (dj < 0)
@@ -2997,10 +3000,10 @@ void en_render(int32_t *out, uint32_t n, uint32_t gain_q12)
             static uint32_t since;
             gl += ((float)tot / ((float)frames0 * (24000000.0f / EN_SR)) - gl) * 0.0625f;
             since += frames0;
-            if (gl > 0.74f && guard < 7 && since > (uint32_t)(0.15f * EN_SR)) {
+            if (gl > 0.68f && guard < 8 && since > (uint32_t)(0.05f * EN_SR)) {
                 guard++;
                 since = 0;
-            } else if (gl < 0.60f && guard > 0 && since > (uint32_t)(3.0f * EN_SR)) {
+            } else if (gl < 0.55f && guard > 0 && since > (uint32_t)(3.0f * EN_SR)) {
                 guard--;
                 since = 0;
             }

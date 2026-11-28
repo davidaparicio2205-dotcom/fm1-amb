@@ -118,7 +118,7 @@ extern volatile float en_pad_amp[EN_NPAD];     /* and how loud */
 extern volatile float en_meter[4];             /* the layers' levels now (pad, bells, bass, pulse), 0..~1, for the mixer */
 extern volatile uint8_t en_rep_slice, en_rep_n;/* LIVE's repeat: the slice playing (0..n-1) of n, 0 n: none */
 extern volatile float en_tape_speed;           /* LIVE's tape stop: 1 running .. 0 stopped */
-extern volatile uint8_t en_guard;              /* the CPU guard: how many of v2's costs are set aside now (0..7) */
+extern volatile uint8_t en_guard;              /* the CPU guard: how many of v2's costs are set aside now (0..8) */
 /* the render's cost by part, in ticks of en_ticks (the device's plat_ticks24): the last render's, and the largest since
  * en_prof_reset; parts: pad, bass, bells, drums (and the room), space (echo, plate), master and LIVE, cuts. */
 #define EN_NPROF 7
