@@ -1646,8 +1646,8 @@ static void drain(void)
 #define HL_CRUSH_SR 1                            /* 3rd: 0 keeps Crush's bits, without its sample hold */
 #endif
 /* the guard: the same order, but only while the render needs it (the device times its render: en_ticks). When the
- * render's own load, smoothed as the platform's (16 blocks), passes 68 % of its time, the next of v2's costs is set
- * aside (one a 50 ms); under 55 % for 3 s, the last set aside comes back. Steps: 1 Air, 2 the high-pass's resonance
+ * render's own load, smoothed as the platform's (16 blocks), passes 64 % of its time, the next of v2's costs is set
+ * aside (one a 50 ms); under 52 % for 8 s, the last set aside comes back (slowly: a piece's busy moments come back). Steps: 1 Air, 2 the high-pass's resonance
  * (one pole), 3 Crush's sample hold, 4 new cuts, 5 the bass's Grain and Drive, 6 Wash (it fades), 7 the master's
  * Drive (it glides off), 8 the master's filters (they glide open). LIVE's repeat and stop and everything of the eras
  * are never touched. 0: none */
@@ -2523,7 +2523,7 @@ static inline void live_sample(float *l, float *r)   /* one sample of LIVE: the 
             rep.st = REP_LOOP;
     }
     if (rep.st == REP_LOOP) {
-        float pl, pr, e = fm_minf(fm_minf(rep.pos, rep.len - rep.pos) * (1.0f / 64.0f), 1.0f);
+        float pl, pr, e = fm_clampf(fm_minf(rep.pos, rep.len - rep.pos) * (1.0f / 64.0f), 0.0f, 1.0f);
         rb_read(rep.rb, (float)rep.start + rep.pos, &pl, &pr);
         rep.pos += 0.5f;
         if (rep.pos >= rep.len)
@@ -2633,6 +2633,21 @@ static void cuts_grid(int at)
         return;
     h >>= 16;
     len32 = step_len * 0.25f;                    /* a 32nd, in frames at half the rate */
+    {
+        /* a repeat or a slice needs enough of the past, recorded without a break: judged before anything of the cut
+         * now fading out is touched (its slice, its place) */
+        float need = 0.0f;
+        if (style == 2 && (h % 3u))
+            need = len32;
+        else if (style == 3 && h % 3u == 0u)
+            need = len32 * (float)(2 + (int)(h >> 2 & 1u));
+        else if (style == 3 && h % 3u == 1u)
+            need = len32 * 2.0f;
+        if (need > 0.0f && ((float)cut.valid < need + 8.0f || need >= (float)(CUT_N - 64)))
+            return;                              /* not enough of the past in the buffer: no cut this time */
+        if (need > 0.0f && cut.mix > 0.0f)
+            return;                              /* the last repeat still fading: its slice is still read */
+    }
     cut.bits = 0;
     if (style == 0) {
         if (h & 1u) {                            /* the dropout */
@@ -2677,11 +2692,6 @@ static void cuts_grid(int at)
             cut.gate_on = 0;
             pad_cut_t = 0.0f;
         }
-    }
-    if ((cut.type == CUT_REP || cut.type == CUT_SLICE) &&
-        ((float)cut.valid < (float)rb_cut.w - cut.start + 8.0f || (float)rb_cut.w - cut.start >= (float)(CUT_N - 64))) {
-        cut.type = CUT_NONE;                     /* not enough of the past in the buffer: no cut this time */
-        return;
     }
     cut.pos = 0.0f;
     cut_mark(0);
@@ -2732,7 +2742,7 @@ static inline void cuts_sample(float *l, float *r)   /* one sample: record, play
             if (cut.pos >= cut.len)
                 cut.pos -= cut.len;
         }
-        e = fm_minf(fm_minf(cut.pos, cut.len - cut.pos) * (1.0f / 32.0f), 1.0f);
+        e = fm_clampf(fm_minf(cut.pos, cut.len - cut.pos) * (1.0f / 32.0f), 0.0f, 1.0f);
         rb_read(&rb_cut, cut.start + cut.pos, &pl, &pr);
         if (cut.bits) {                          /* its bits down */
             float q = (float)(1 << (cut.bits - 1)), iq = 1.0f / q;
@@ -3000,10 +3010,10 @@ void en_render(int32_t *out, uint32_t n, uint32_t gain_q12)
             static uint32_t since;
             gl += ((float)tot / ((float)frames0 * (24000000.0f / EN_SR)) - gl) * 0.0625f;
             since += frames0;
-            if (gl > 0.68f && guard < 8 && since > (uint32_t)(0.05f * EN_SR)) {
+            if (gl > 0.64f && guard < 8 && since > (uint32_t)(0.05f * EN_SR)) {
                 guard++;
                 since = 0;
-            } else if (gl < 0.55f && guard > 0 && since > (uint32_t)(3.0f * EN_SR)) {
+            } else if (gl < 0.52f && guard > 0 && since > (uint32_t)(8.0f * EN_SR)) {
                 guard--;
                 since = 0;
             }
