@@ -26,6 +26,10 @@ int app_expect(const char *what, int *got)
         g = batt();
     else if (!strcmp(what, "fps"))                /* the main band's frames a second (the eras' scenes) */
         g = (int)vis.fps;
+    else if (!strcmp(what, "liveact"))            /* the LIVE key playing (amb.h EN_LK_*), -1 none */
+        g = en_live_act;
+    else if (!strcmp(what, "liveheld"))           /* LIVE's keys held, as the UI keeps them */
+        g = lv.n;
     else if (!strcmp(what, "era"))
         g = vis.era;
     else if (!strcmp(what, "dirty"))

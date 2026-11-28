@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 # Copyright (C) 2026 David (davidaparicio2205-dotcom)
 # The emulator gate (docs/ARCHITECTURE.md, the emulator): a built package in fm1-emu's headless fm1-live at 120 MHz
-# (half the FM-1's clock), nothing near a device.
+# by default (MHZ=320 STRICT=1: the FM-1's real budget, docs/HARDWARE_BUDGET.md), nothing near a device.
 #   tools/emulator_check.sh PACKAGE.fwsc FM1_LIVE OUTDIR [MINUTES]
 #   1. boot: the splash and the intro (frames), the identity in the first screen
 #   2. every piece for MINUTES (default 5) after it is picked, the Setup page up: the panel at the end (the Setup
@@ -22,6 +22,9 @@ LIVE="$2"
 OUT="$3"
 MIN="${4:-5}"
 MS=$((MIN * 60000))
+MHZ="${MHZ:-120}"                            # the emulated clock: 120 (a 3x stress), 320 (the FM-1's lowest, the budget)
+SX=""                                        # STRICT=1: each instruction its measured cycles (docs/HARDWARE_BUDGET.md)
+[ "${STRICT:-0}" = "1" ] && SX="FM1_STRICT=1"
 PY="${PYTHON:-python3}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$OUT"
@@ -32,14 +35,14 @@ run() {   # run NAME MS KEYS FRAME_MS: --bench at 120 MHz with KEYS, the panel a
     name="$1"; ms="$2"; keys="$3"; fms="$4"
     mkdir -p "$OUT/$name"
     if [ "$fms" -gt 0 ]; then
-        env FM1_BENCH_KEYS="$keys" FM1_BENCH_JSON="$OUT/$name/bench.json" FM1_BENCH_PANEL="$OUT/$name/end.ppm" \
+        env $SX FM1_BENCH_KEYS="$keys" FM1_BENCH_JSON="$OUT/$name/bench.json" FM1_BENCH_PANEL="$OUT/$name/end.ppm" \
             FM1_BENCH_FRAMES="$OUT/$name/frames,$fms" FM1_DUMPRAM="$OUT/$name/ram.bin" \
-            "$LIVE" --fwsc "$PKG" --mhz 120 --bench "$ms" > "$OUT/$name/log.txt" 2>&1 || echo "$name: fm1-live exit $?" >> "$RES"
+            "$LIVE" --fwsc "$PKG" --mhz "$MHZ" --bench "$ms" > "$OUT/$name/log.txt" 2>&1 || echo "$name: fm1-live exit $?" >> "$RES"
         rm -f "$OUT/$name/frames/audio.raw"
     else
-        env FM1_BENCH_KEYS="$keys" FM1_BENCH_JSON="$OUT/$name/bench.json" FM1_BENCH_PANEL="$OUT/$name/end.ppm" \
+        env $SX FM1_BENCH_KEYS="$keys" FM1_BENCH_JSON="$OUT/$name/bench.json" FM1_BENCH_PANEL="$OUT/$name/end.ppm" \
             FM1_DUMPRAM="$OUT/$name/ram.bin" \
-            "$LIVE" --fwsc "$PKG" --mhz 120 --bench "$ms" > "$OUT/$name/log.txt" 2>&1 || echo "$name: fm1-live exit $?" >> "$RES"
+            "$LIVE" --fwsc "$PKG" --mhz "$MHZ" --bench "$ms" > "$OUT/$name/log.txt" 2>&1 || echo "$name: fm1-live exit $?" >> "$RES"
     fi
     echo "$name: $(tr -d '\n' < "$OUT/$name/bench.json" 2>/dev/null || echo 'no bench.json')" >> "$RES"
     echo "$name diag: $("$PY" "$HERE/emu_diag.py" "$OUT/$name/ram.bin" 2>/dev/null || echo 'no diag')" >> "$RES"
@@ -74,11 +77,11 @@ run modes "$t" "${keys%,}" 700
 # 4. save and restore: Neon Fog (4th), the Bells page's level up 3, SAVE; then the same flash again
 rm -f "$OUT/flash.bin"
 mkdir -p "$OUT/save1" "$OUT/save2"
-env FM1_BENCH_KEYS="2500:e6:+1,2800:e6:+1,3100:e6:+1,3600:ARP,3750:ARP^,4000:e2:+3,5000:SAVE,5150:SAVE^" \
-    FM1_BENCH_PANEL="$OUT/save1/end.ppm" "$LIVE" --fwsc "$PKG" --mhz 120 --flash "$OUT/flash.bin" --bench 9000 \
+env $SX FM1_BENCH_KEYS="2500:e6:+1,2800:e6:+1,3100:e6:+1,3600:ARP,3750:ARP^,4000:e2:+3,5000:SAVE,5150:SAVE^" \
+    FM1_BENCH_PANEL="$OUT/save1/end.ppm" "$LIVE" --fwsc "$PKG" --mhz "$MHZ" --flash "$OUT/flash.bin" --bench 9000 \
     > "$OUT/save1/log.txt" 2>&1 || echo "save1: exit $?" >> "$RES"
-env FM1_BENCH_KEYS="2500:ARP,2650:ARP^" FM1_BENCH_PANEL="$OUT/save2/end.ppm" \
-    "$LIVE" --fwsc "$PKG" --mhz 120 --flash "$OUT/flash.bin" --bench 4000 > "$OUT/save2/log.txt" 2>&1 \
+env $SX FM1_BENCH_KEYS="2500:ARP,2650:ARP^" FM1_BENCH_PANEL="$OUT/save2/end.ppm" \
+    "$LIVE" --fwsc "$PKG" --mhz "$MHZ" --flash "$OUT/flash.bin" --bench 4000 > "$OUT/save2/log.txt" 2>&1 \
     || echo "save2: exit $?" >> "$RES"
 echo "save/restore: see save1/end.ppm (Neon Fog, Bells level 37) and save2/end.ppm (after a new boot)" >> "$RES"
 # 5. every piece at its worst (v2), on the Setup page at the end (its numbers on the panel too)

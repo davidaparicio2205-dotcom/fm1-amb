@@ -1,34 +1,125 @@
-# LIVE (FX's third layer) is played, never kept: turning it leaves nothing to save; a piece change, SAVE held (the
-# recipe) and a new start all put it back to neutral
-wait 300
+# LIVE (FX's third layer, v2.1) is played on the keys, held: each key plays its action while held and lets go to the
+# live sound; the last pressed of several wins, and the one before comes back; the scale is never touched; leaving
+# Live, a piece change, SAVE held and a new start put everything back to neutral. Its knobs (Mix, Decay, Wash, DJ
+# filter) are never kept.
+wait 2000
 expect dirty 0
+expect pool 0x5AD
 tap FX
 tap FX
 tap FX
 expect view 14
-spin K1 3
-expect par54 3
+# every key, held then let go (white: F3 G3 A3 B3 C4 D4 E4; black: F#3 G#3 A#3 C#4 D#4)
+key w0 down
+wait 600
+expect liveact 0
+shot live_rep4.png
+key w0 up
+wait 100
+expect liveact -1
+key w1 down
+wait 400
+expect liveact 1
+key w1 up
+key w2 down
+wait 400
+expect liveact 2
+key w2 up
+key w3 down
+wait 400
+expect liveact 3
+key w3 up
+key w4 down
+wait 400
+expect liveact 4
+key w4 up
+key w5 down
+wait 1500
+expect liveact 5
+shot live_stop.png
+key w5 up
+key w6 down
+wait 400
+expect liveact 6
+key w6 up
+key b0 down
+wait 400
+expect liveact 7
+key b0 up
+key b1 down
+wait 400
+expect liveact 8
+key b1 up
+key b2 down
+wait 400
+expect liveact 9
+key b2 up
+key b3 down
+wait 400
+expect liveact 10
+key b3 up
+key b4 down
+wait 400
+expect liveact 11
+key b4 up
+wait 100
+expect liveact -1
+# a key with no action does nothing, and nothing of the scale changed
+tapkey w10
+expect liveact -1
+expect pool 0x5AD
+expect dirty 0
+# two held: the last wins; let go, the first again
+key w0 down
+key w2 down
+wait 300
+expect liveact 2
+key w2 up
+wait 100
+expect liveact 0
+# leaving Live lets go, and the keys are the scale's again
+tap HOME
+expect liveact -1
+expect liveheld 0
+key w0 up
+# (G3: G out of A Aeolian, then in again)
+tapkey w1
+expect pool 0x1AD
+tapkey w1
+expect pool 0x5AD
+# a piece change, with a key held and the knobs turned
+tap FX
+tap FX
+tap FX
+spin K1 -40
 spin K3 50
 expect par56 50
-expect dirty 0
-wait 3000
-shot live_on.png
+key w3 down
+wait 300
+expect liveact 3
 turn PRESET 1
 expect piece 1
-expect par54 0
+expect liveact -1
+expect liveheld 0
 expect par56 0
-spin K2 40
-expect par55 40
+key w3 up
+# SAVE held: the recipe, LIVE neutral
+spin K4 -20
+expect par57 -20
+key w5 down
+wait 300
 press SAVE
 wait 1700
 release SAVE
 wait 200
-expect par55 0
+expect liveact -1
+expect par57 0
+key w5 up
+# saved and started again: neutral
 spin K4 -20
-expect par57 -20
 tap SAVE
 reboot
 wait 300
 expect piece 1
 expect par57 0
-expect par54 0
+expect liveact -1

@@ -32,7 +32,7 @@ static const uint8_t PAGE_NEXT[NPAGES] = {V_MIXER, V_PADTX, V_BELLTX, V_BASSTX, 
                                           V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_LIVE, V_SPACE};
 static int page_layers(int base) { return base == V_SPACE ? 3 : base == V_SETUP || base == V_COLOUR ? 1 : 2; }
 /* the four knobs of each page: a parameter, or one of these; and what the knob is called there */
-enum { K_LEDS = 100, K_CPU, K_NONE };
+enum { K_LEDS = 100, K_CPU, K_NONE, K_RMIX, K_RDEC };   /* K_RMIX, K_RDEC: LIVE's repeat mix and decay (never kept) */
 static const uint8_t VIEW_KNOB[NPAGES][4] = {
     {P_TEMPO, P_EVOLVE, P_MOTION, P_DRIFT},
     {P_PAD, P_SWELL, P_BRIGHT, P_PADTONE},
@@ -48,7 +48,7 @@ static const uint8_t VIEW_KNOB[NPAGES][4] = {
     {P_BDRIVE, P_BCUT, P_BSUB, P_BGRAIN},
     {P_KICK, P_SNARE, P_HATDEC, P_CRUSH},
     {P_HPF, P_LPF, P_RES, P_DRIVE},
-    {P_REPEAT, P_TSTOP, P_WASH, P_DJF},
+    {K_RMIX, K_RDEC, P_WASH, P_DJF},
 };
 static const char *const KNOB_LABEL[NPAGES][4] = {
     {"Tempo", "Evolve", "Motion", "Drift"},
@@ -65,7 +65,7 @@ static const char *const KNOB_LABEL[NPAGES][4] = {
     {"Drive", "Cutoff", "Sub", "Grain"},
     {"Kick", "Snare", "Hat decay", "Crush"},
     {"HP", "LP", "Res", "Drive"},
-    {"Repeat", "Stop", "Wash", "DJ filter"},
+    {"Mix", "Decay", "Wash", "DJ filter"},
 };
 
 #include "era_palette.h"                 /* the screen's colours: the four eras' (and the morph between them) */
@@ -166,11 +166,68 @@ static const char *mode_name(void)
     return proj.pool == EN_MODE_POOL[proj.par[P_MODE]] ? EN_MODE_NAME[proj.par[P_MODE]] : "Custom";
 }
 
+/* ----------------------------------------------------- LIVE on the keys --- */
+/* v2.1: on the Live layer the keys stop editing the scale and play LIVE, momentarily: a key sounds while it is held;
+ * let go, the live sound comes back on the grid. Of several held, the last pressed plays; let go, the one before it
+ * (if still held) plays again. The same notes by MIDI, on this layer only. The scale is never touched from here. */
+static const int8_t LIVE_KEY[NKEYS] = {     /* key (0 = F3) -> its action (amb.h EN_LK_*), -1 none */
+    EN_LK_REP4, EN_LK_REV, EN_LK_REP8, EN_LK_PITCH, EN_LK_REP16, EN_LK_DRUMS, EN_LK_REP32,    /* F3 .. B3 */
+    EN_LK_REP8T, EN_LK_CRUSH, EN_LK_STOP, EN_LK_GATE, EN_LK_STOPF,                           /* C4 .. E4 */
+    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+static const char *const LIVE_NAME[EN_LK_N] = {"REPEAT 1/4", "REPEAT 1/8", "REPEAT 1/16", "REPEAT 1/32",
+                                               "REPEAT 1/8T", "STOP", "STOP FAST", "REVERSE", "PITCH DOWN",
+                                               "DRUMS ONLY", "CRUSH", "GATE"};
+static struct {
+    int8_t held[8];                              /* the keys held, in the order pressed */
+    uint8_t n;
+    int16_t amt[2];                              /* Mix, Decay */
+} lv = {{0}, 0, {100, 0}};
+static void live_send(void)
+{
+    int a = lv.n ? LIVE_KEY[lv.held[lv.n - 1]] : EN_LK_NONE;
+    en_live_key(a);
+}
+static void live_press(int k)
+{
+    int i;
+    if (k < 0 || k >= NKEYS || LIVE_KEY[k] < 0)
+        return;
+    for (i = 0; i < lv.n; i++)
+        if (lv.held[i] == k)
+            return;
+    if (lv.n == 8)
+        return;
+    lv.held[lv.n++] = (int8_t)k;
+    live_send();
+}
+static void live_release(int k)
+{
+    int i, j;
+    for (i = 0; i < lv.n; i++)
+        if (lv.held[i] == k) {
+            for (j = i; j < lv.n - 1; j++)
+                lv.held[j] = lv.held[j + 1];
+            lv.n--;
+            live_send();
+            return;
+        }
+}
+static void live_neutral(void)                   /* everything of LIVE's keys and amounts back to neutral */
+{
+    lv.n = 0;
+    en_live_key(EN_LK_NONE);
+    lv.amt[0] = 100, lv.amt[1] = 0;
+    en_live_amt(EN_LA_MIX, 100);
+    en_live_amt(EN_LA_DECAY, 0);
+}
+
 /* ------------------------------------------------------------ values --- */
 static int knob_get(int k)
 {
     if (k < P_NPARAMS)
         return proj.par[k];
+    if (k == K_RMIX || k == K_RDEC)
+        return lv.amt[k - K_RMIX];
     if (k == K_LEDS)
         return proj.leds;
     if (k == K_CPU)
@@ -184,14 +241,14 @@ static void knob_range(int k, int *lo, int *hi)
         *hi = en_param_info(k)->hi;
     } else {
         *lo = 0;
-        *hi = k == K_LEDS ? 2 : k == K_CPU ? 100 : 0;
+        *hi = k == K_LEDS ? 2 : k == K_CPU || k == K_RMIX || k == K_RDEC ? 100 : 0;
     }
 }
 static const char *knob_name(int k)
 {
     if (k < P_NPARAMS)
         return en_param_info(k)->name;
-    return k == K_LEDS ? "Lights" : k == K_CPU ? "CPU" : "";
+    return k == K_LEDS ? "Lights" : k == K_CPU ? "CPU" : k == K_RMIX ? "Mix" : k == K_RDEC ? "Decay" : "";
 }
 static void knob_text(int k, char *b)
 {
@@ -202,8 +259,10 @@ static void knob_text(int k, char *b)
         const char *n = v == 2 ? "Keys" : v ? "On" : "Off";
         while ((*b++ = *n++))
             ;
-    } else if (k == K_CPU) {
+    } else if (k == K_CPU || k == K_RMIX || k == K_RDEC) {
         itoa_u((uint32_t)v, b);
+        if (k != K_CPU)
+            return;
         while (*b)
             b++;
         *b++ = '%';
@@ -229,6 +288,10 @@ static void knob_set(int k, int v)
             return;                              /* LIVE is played, never kept: nothing to save */
     } else if (k == K_LEDS) {
         proj.leds = (uint8_t)v;
+    } else if (k == K_RMIX || k == K_RDEC) {     /* LIVE's: played, never kept */
+        lv.amt[k - K_RMIX] = (int16_t)v;
+        en_live_amt(k == K_RMIX ? EN_LA_MIX : EN_LA_DECAY, v);
+        return;
     }
     mark_dirty();
 }
@@ -298,6 +361,7 @@ static void set_mode(int m)
 
 static void set_piece(int i)                    /* the piece playing kept as it is; piece i as it was left */
 {
+    live_neutral();
     project_piece(i);
     project_apply();
     en_seed(plat_ms());
@@ -311,6 +375,10 @@ static void set_piece(int i)                    /* the piece playing kept as it 
 /* ------------------------------------------------------------ buttons --- */
 static void set_view(int v)
 {
+    if (ui.view == V_LIVE && v != V_LIVE && lv.n) {   /* leaving Live: the keys let go (the scale is theirs again) */
+        lv.n = 0;
+        en_live_key(EN_LK_NONE);
+    }
     ui.view = (uint8_t)v;
     ui.touched = -1;
 }
@@ -377,7 +445,12 @@ static void midi_in(void)
         uint32_t st = (pkt >> 8) & 0xFFu, n = (pkt >> 16) & 0x7Fu, v = pkt >> 24;
         if (st == 0xF8u || st == 0xFAu || st == 0xFBu || st == 0xFCu)
             en_clock(st == 0xF8u ? EN_CLK_TICK : st == 0xFAu ? EN_CLK_START : st == 0xFBu ? EN_CLK_CONTINUE : EN_CLK_STOP);
-        else if (st == 0x90u && v)
+        else if (ui.view == V_LIVE && (st == 0x90u || st == 0x80u)) {   /* Live: the same notes as its keys */
+            if (st == 0x90u && v)
+                live_press((int)n - 53);
+            else
+                live_release((int)n - 53);
+        } else if (st == 0x90u && v)
             toggle_note((int)(n % 12u));
     }
 }
@@ -430,9 +503,18 @@ static void input(void)
     }
     ch = keys ^ ui.keys;
     ui.keys = keys;
-    for (i = 0; i < NKEYS; i++)
-        if ((ch & keys) >> i & 1u)
+    for (i = 0; i < NKEYS; i++) {
+        if (!(ch >> i & 1u))
+            continue;
+        if (ui.view == V_LIVE) {                 /* Live: the keys play it, held */
+            if (keys >> i & 1u)
+                live_press((int)i);
+            else
+                live_release((int)i);
+        } else if (keys >> i & 1u) {
             toggle_note((int)((5u + i) % 12u));  /* key 0 is F3 */
+        }
+    }
     if (btn || keys || ch)
         ui.act_t = plat_ms();
     midi_in();
@@ -468,6 +550,7 @@ static void input(void)
         ui.btn_used |= 1u << B_SAVE;
         ui.help = 0;
         project_piece_reset();
+        live_neutral();
         project_apply();
         en_regrow();
         say("RESET", piece_name(proj.piece));
@@ -485,11 +568,14 @@ static void input(void)
 
 /* ------------------------------------------------------------- screen --- */
 /* three bands: the header (28 px), the garden (144), the knobs (68) */
-#define HDR_H 28
-#define MAIN_Y 28
+/* v2.1, the "Rack" layout (docs/visuals/layouts): the knobs on top as four cells, the scene in the middle, a status strip
+ * at the bottom (the piece, the key, the tempo; under them the page and its layers as tabs) */
+#define KNB_Y 0
+#define KNB_H 56
+#define MAIN_Y 56
 #define MAIN_H 144
-#define KNB_Y 172
-#define KNB_H 68
+#define HDR_Y 200
+#define HDR_H 40
 
 static uint32_t hash(uint32_t h, uint32_t v) { return (h ^ v) * 16777619u; }
 
@@ -577,41 +663,6 @@ static float turns(float y, float x)
     return r * (1.0f / FM_TWO_PI);
 }
 
-/* a knob: a 270-degree track from 7:30 to 4:30, anti-aliased, round ends; the value filled from
- * the start (or from the top, for a centred value) and a round handle */
-static void arc(int32_t cx, int32_t cy, int32_t r, float v, uint16_t track, uint16_t fill, uint16_t bg, int bipolar)
-{
-    const float th = 3.4f, a0 = 0.375f, sweep = 0.75f;
-    float ro = (float)r, ri = ro - th, rm = ro - th * 0.5f, fx = (float)cx + 0.5f, fy = (float)cy + 0.5f, lo, hi;
-    int32_t x, y;
-    v = fm_clampf(v, 0.0f, 1.0f);
-    lo = bipolar ? (v < 0.5f ? v : 0.5f) : 0.0f;
-    hi = bipolar ? (v < 0.5f ? 0.5f : v) : v;
-    for (y = -r - 1; y <= r + 1; y++)
-        for (x = -r - 1; x <= r + 1; x++) {
-            float dx = (float)x, dy = (float)y, d = fm_sqrtf(dx * dx + dy * dy), t, a;
-            a = fm_clampf(ro + 0.5f - d, 0.0f, 1.0f) * fm_clampf(d - ri + 0.5f, 0.0f, 1.0f);
-            if (a <= 0.0f)
-                continue;
-            t = turns(dy, dx) - a0;
-            if (t < 0.0f)
-                t += 1.0f;
-            t /= sweep;
-            if (t > 1.0f)
-                continue;
-            px_blend(cx + x, cy + y, (t >= lo && t <= hi) ? fill : track, (uint32_t)(a * 16.0f + 0.5f));
-        }
-    {
-        float e0 = a0 * FM_TWO_PI, e1 = (a0 + sweep) * FM_TWO_PI, ev = (a0 + sweep * v) * FM_TWO_PI;
-        float el = (a0 + sweep * lo) * FM_TWO_PI;
-        disc(fx + fm_cosf(e0) * rm - 0.5f, fy + fm_sinf(e0) * rm - 0.5f, th * 0.5f, lo <= 0.0f && hi > 0.0f ? fill : track);
-        disc(fx + fm_cosf(e1) * rm - 0.5f, fy + fm_sinf(e1) * rm - 0.5f, th * 0.5f, hi >= 1.0f ? fill : track);
-        if (hi > lo)
-            disc(fx + fm_cosf(el) * rm - 0.5f, fy + fm_sinf(el) * rm - 0.5f, th * 0.5f, fill);
-        disc(fx + fm_cosf(ev) * rm - 0.5f, fy + fm_sinf(ev) * rm - 0.5f, th * 0.5f + 1.3f, bg);
-        disc(fx + fm_cosf(ev) * rm - 0.5f, fy + fm_sinf(ev) * rm - 0.5f, th * 0.5f + 0.6f, fill);
-    }
-}
 
 static void caps(char *d, const char *s, int n)  /* s in capitals, at most n - 1 characters */
 {
@@ -690,6 +741,7 @@ static void draw_header(void)
                       (uint32_t)proj.par[P_TEMPO] | (ui.view == V_SETUP ? plat_cpu_pct() << 8 : 0u) |
                       (uint32_t)(batt() + 1) << 24);
     h = hash(h, vis.sig ^ (ui.view == V_SETUP ? vis.fps << 16 : 0u));
+    h = hash(h, en_guard | (uint32_t)ui.view << 8);
     if (msg)
         h = hash(hash(h, (uint32_t)ui.msg[0][0] << 8 | ui.msg[0][1]), ui.msg_until);
     if (en_playing)
@@ -706,6 +758,11 @@ static void draw_header(void)
         if (batt() >= 0) {
             x -= BATT_W;
             draw_batt(x, batt());
+            x -= 6;
+        }
+        if (en_guard) {                            /* the CPU guard has set something aside: said, not hidden */
+            x -= text_w(&FONT_XS, "LOAD") + 4;
+            cv_text(x, 8, &FONT_XS, "LOAD", K_ACC);
             x -= 6;
         }
         if (ui.dirty) {                            /* unsaved */
@@ -761,7 +818,28 @@ static void draw_header(void)
                 cv_text(w + 3, 8, &FONT_XS, mode_name(), K_DIM);
         }
     }
-    cv_blit(0, 0);
+    {   /* under it, where you are: the page, its layers as tabs (A, B, C: the one shown filled), the eight pages' dots */
+        char pn[16];
+        int k;
+        int32_t xt, nl = page_layers(PAGE_BASE[ui.view]), xd = 237 - NVIEWS * 6;
+        cv_rect(4, 26, 232, 1, K_LINE);
+        caps(pn, VIEW_NAME[ui.view], sizeof pn);
+        xt = cv_text(6, 25, &FONT_XS, pn, K_ACC);
+        if (nl > 1) {
+            int32_t l;
+            xt += 6;
+            for (l = 0; l < nl; l++) {
+                char c[2] = {(char)('A' + l), 0};
+                int on = l == PAGE_LAYER[ui.view];
+                if (on)
+                    cv_round(xt + l * 10 - 1, 28, 9, 11, 2, K_ACC);
+                text_c(xt + l * 10 + 3, 25, &FONT_XS, c, on ? K_BG : K_DIM);
+            }
+        }
+        for (k = 0; k < NVIEWS; k++)
+            cv_round(xd + k * 6, 31, 4, 4, 2, k == PAGE_BASE[ui.view] ? K_ACC : K_LINE);
+    }
+    cv_blit(0, HDR_Y);
 }
 
 /* the garden: the scale as a ring of twelve, the chord lit in it; the four bell loops around it, each
@@ -808,7 +886,7 @@ static int help_lines(int b, const char *l[HELP_LINES])
         case V_BASSTX: L("BASS TEXTURE"); L("DRIVE, CUTOFF, SUB,"); L(" GRAIN"); L("AGAIN: THE BASS"); break;
         case V_DRUMTX: L("DRUM TEXTURE"); L("KICK, SNARE, HAT DECAY,"); L(" CRUSH"); L("AGAIN: THE PULSE"); break;
         case V_MASTER: L("THE MASTER"); L("HIGH-PASS, LOW-PASS,"); L(" RESONANCE, DRIVE"); L("AGAIN: LIVE"); break;
-        case V_LIVE: L("LIVE, NEVER SAVED"); L("REPEAT, STOP, WASH,"); L(" DJ FILTER"); L("AGAIN: THE SPACE"); break;
+        case V_LIVE: L("LIVE: THE KEYS PLAY IT, HELD"); L("WHITE: REPEAT, STOP"); L("BLACK: VARIATIONS"); L("AGAIN: THE SPACE"); break;
         default: break;
         }
         return n;
@@ -864,6 +942,33 @@ static void draw_diag(void)
     NUM(vis.fps);
     CAT(" fps");
     *e = 0;
+#if HL_DIAG
+    {   /* the diagnostics build: the average, the RAM and the stacks left, on a second line */
+        char u[64];
+        e = u;
+        CAT("avg ");
+        NUM(hl_diag.cpu_n ? hl_diag.cpu_sum / hl_diag.cpu_n : 0u);
+        CAT("%  RAM ");
+#ifdef PLAT_HOST
+        NUM(0u);
+#else
+        {
+            extern uint32_t _bss_end[];         /* (main_fm1.c declares it so) */
+            NUM((uint32_t)(0x01C08000u + 96u * 1024u - (uint32_t)_bss_end));
+        }
+#endif
+        CAT(" B  stk ");
+        NUM((uint32_t)(plat_stack_left(PLAT_STK_MAIN) < 0 ? 0 : plat_stack_left(PLAT_STK_MAIN)));
+        CAT("/");
+        NUM((uint32_t)(plat_stack_left(PLAT_STK_IRQ) < 0 ? 0 : plat_stack_left(PLAT_STK_IRQ)));
+        *e = 0;
+        cv_round(4, MAIN_H - 38, 232, 17, 4, K_PANEL);
+        text_c(120, MAIN_H - 38, &FONT_XS, u, K_TEXT);
+        e = t;
+        while (*e)
+            e++;
+    }
+#endif
 #undef CAT
 #undef NUM
     cv_round(4, MAIN_H - 19, 232, 17, 4, K_PANEL);
@@ -924,53 +1029,49 @@ static void draw_knobs(void)
         return;
     ui.sig[2] = h;
     cv_begin(240, KNB_H, K_BG);
-    {   /* the rule; at its right end, where you are: the page, then the dots */
-        char t[16];
-        int k;
-        int32_t xd = 237 - NVIEWS * 6, xt, nl = page_layers(PAGE_BASE[ui.view]);
-        caps(t, VIEW_NAME[ui.view], sizeof t);
-        xt = xd - 5 - text_w(&FONT_XS, t) - (nl > 1 ? nl * 9 + 3 : 0);
-        cv_rect(4, 5, xt - 9, 1, K_LINE);
-        xt = cv_text(xt, -1, &FONT_XS, t, K_ACC);
-        if (nl > 1) {                            /* the layers, as a module's tabs: A B (C), the one shown filled */
-            int32_t l;
-            xt += 4;
-            for (l = 0; l < nl; l++) {
-                char c[2] = {(char)('A' + l), 0};
-                int on = l == PAGE_LAYER[ui.view];
-                if (on)
-                    cv_round(xt + l * 9 - 1, 1, 9, 10, 2, K_ACC);
-                text_c(xt + l * 9 + 3, -1, &FONT_XS, c, on ? K_BG : K_DIM);
-            }
-        }
-        for (k = 0; k < NVIEWS; k++)
-            cv_round(xd + k * 6, 3, 4, 4, 2, k == PAGE_BASE[ui.view] ? K_ACC : K_LINE);
-    }
+    /* four cells, as the four knobs under them: the name in small capitals, the value large, under it a bar in the
+     * knob's colour (from the middle for a value either side of 0; a switch's positions as steps). The knob being
+     * turned is drawn on a tint */
     for (i = 0; i < 4; i++) {
         int k = VIEW_KNOB[ui.view][i], lo, hi, v, hot = now_touch && ui.touched == (int)i;
-        int32_t x = (int32_t)i * 60, cx = x + 30;
-        char t[16];
-        uint16_t bg = hot ? K_PANEL : K_BG, fill = hot ? K_ACC : knob_col((int)i);   /* each knob its colour */
+        int32_t x = (int32_t)i * 60, bx = x + 5, bw = 50, by = 46;
+        char t[16], u[16];
+        uint16_t c = knob_col((int)i);
         if (k == K_NONE)
             continue;
         if (i)
-            cv_rect(x, 16, 1, 46, K_LINE);
+            cv_rect(x, 4, 1, 46, K_LINE);
         if (hot)
-            cv_round(x + 3, 11, 54, 57, 6, K_PANEL);
+            cv_round(x + 2, 1, 56, 53, 4, K_PANEL);
         knob_range(k, &lo, &hi);
         v = knob_get(k);
         caps(t, KNOB_LABEL[ui.view][i], sizeof t);
-        text_c(cx, 12, &FONT_XS, t, hot ? K_TEXT : K_DIM);
-        cv_rect(cx - 8, 24, 16, 1, knob_col((int)i));   /* its colour, under its name (the module's label) */
-        if (k != K_CPU && hi - lo < 6) {         /* a switch: its positions as pips */
-            int n = hi - lo + 1, j, pw = n > 4 ? 6 : 9, gap = 3, w0 = n * (pw + gap) - gap;
-            for (j = 0; j < n; j++)
-                cv_round(cx - w0 / 2 + j * (pw + gap), 33, pw, 8, 2, j == v - lo ? fill : K_LINE);
-        } else if (k != K_CPU) {
-            arc(cx, 37, 12, hi > lo ? (float)(v - lo) / (float)(hi - lo) : 0.0f, K_LINE, fill, bg, lo < 0);
-        }
+        cv_text(x + 5, 0, &FONT_XS, t, hot ? K_TEXT : K_DIM);
         knob_text(k, t);
-        text_c(cx, 50, &FONT_B, t, hot ? K_ACC : K_TEXT);
+        caps(u, t, sizeof u);
+        if (text_w(&FONT_M, u) <= 52)
+            cv_text(x + 5, 15, &FONT_M, u, hot ? K_ACC : K_TEXT);
+        else
+            cv_text(x + 5, 20, &FONT_B, u, hot ? K_ACC : K_TEXT);
+        cv_rect(bx, by, bw, 4, mix(K_BG, c, 4));
+        if (k == K_CPU || hi <= lo)
+            continue;
+        if (hi - lo < 6) {                       /* a switch: its positions as steps */
+            int n = hi - lo + 1, j, sw = (bw + 2) / n;
+            for (j = 0; j < n; j++)
+                cv_rect(bx + j * sw, by, sw - 2, 4, j == v - lo ? c : mix(K_BG, c, 4));
+        } else if (lo < 0) {                     /* either side of 0: from the middle */
+            int32_t cm = bx + bw / 2, d = v * (bw / 2) / (hi > -lo ? hi : -lo);
+            cv_rect(cm, by - 2, 1, 8, K_TEXT);
+            if (d < 0)
+                cv_rect(cm + d, by, -d, 4, c);
+            else if (d > 0)
+                cv_rect(cm + 1, by, d, 4, c);
+        } else {
+            int32_t d = (v - lo) * bw / (hi - lo);
+            if (d > 0)
+                cv_rect(bx, by, d, 4, c);
+        }
     }
     cv_blit(0, KNB_Y);
 }

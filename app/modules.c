@@ -151,68 +151,59 @@ static void page_master(void)
     }
 }
 
-/* LIVE: four cells. The repeat: the bar cut in its slices, the one playing lit; the tape stop: a reel that slows;
- * the wash: the plate filling; the DJ filter: a bar from the middle, left the low-pass, right the high-pass */
+/* LIVE (v2.1): the keyboard's map, the keys F3..E4 as they lie (white below, black above), each named, the one
+ * playing lit; under it what plays (the repeat's slices, or the tape's speed), then Wash and the DJ filter */
 static void page_live(void)
 {
-    int32_t i;
-    char t[12];
-    mod_ground("LIVE", "NOT SAVED");
-    {   /* the repeat */
+    static const char *const WN[7] = {"1/4", "1/8", "1/16", "1/32", "1/8T", "STOP", "FAST"};
+    static const int8_t WK[7] = {0, 2, 4, 6, 7, 9, 11};           /* the white keys' indexes (0 = F3) */
+    static const char *const BN[5] = {"REV", "PIT", "DRM", "CRS", "GAT"};
+    static const int8_t BK[5] = {1, 3, 5, 8, 10};
+    static const int8_t BX[5] = {0, 1, 2, 4, 5};                  /* after which white key each black sits */
+    const int act = en_live_act;
+    int32_t i, x0 = 6, kw = 32, y0 = 14, wh = 62, bw = 20, bh = 34;
+    char t[16];
+    mod_ground("LIVE", "KEYS HELD, NOT SAVED");
+    for (i = 0; i < 7; i++) {                    /* the white keys */
+        int on = act >= 0 && LIVE_KEY[WK[i]] == act;
+        uint16_t c = on ? K_ACC : i >= 5 ? knob_col(1) : knob_col(0);
+        cv_rect(x0 + i * kw, y0, kw - 2, wh, on ? c : K_PANEL);
+        cv_rect(x0 + i * kw, y0 + wh - 3, kw - 2, 3, c);
+        text_c(x0 + i * kw + (kw - 2) / 2, y0 + wh - 17, &FONT_XS, WN[i], on ? K_BG : K_TEXT);
+    }
+    for (i = 0; i < 5; i++) {                    /* the black keys, over them */
+        int on = act >= 0 && LIVE_KEY[BK[i]] == act;
+        int32_t x = x0 + (BX[i] + 1) * kw - bw / 2 - 1;
+        cv_rect(x - 1, y0, bw + 2, bh + 1, K_BG);
+        cv_rect(x, y0, bw, bh, on ? K_ACC : mix(K_BG, knob_col(2), 6));
+        text_c(x + bw / 2, y0 + 3, &FONT_XS, BN[i], on ? K_BG : K_TEXT);
+    }
+    /* what plays */
+    cv_text(6, 82, &FONT_B, act >= 0 ? LIVE_NAME[act] : "LIVE SOUND", act >= 0 ? K_ACC : K_DIM);
+    if (act == EN_LK_STOP || act == EN_LK_STOPF) {   /* the tape's speed */
+        cv_rect(6, 104, 228, 5, K_PANEL);
+        cv_rect(6, 104, (int32_t)(228.0f * fm_clampf(en_tape_speed, 0.0f, 1.0f)), 5, knob_col(1));
+    } else {                                     /* the bar in the repeat's slices */
         int n = en_rep_n ? en_rep_n : 16, on = en_rep_n != 0;
-        int32_t x0 = 8, y0 = 22, w = 224, sw = w / n;
-        cv_rect(x0, y0 - 2, w, 1, K_LINE);
-        for (i = 0; i < n; i++) {
-            uint16_t c = on && i == en_rep_slice ? K_ACC : (on ? knob_col(0) : K_PANEL);
-            cv_rect(x0 + i * sw, y0, sw - 1, on && i == en_rep_slice ? 22 : 14, c);
-        }
-        en_param_text(P_REPEAT, proj.par[P_REPEAT], t);
-        cv_text(x0, y0 + 24, &FONT_XS, "REPEAT", K_DIM);
-        cv_text(x0 + 46, y0 + 24, &FONT_XS, t, on ? K_ACC : K_TEXT);
+        int32_t sw = 228 / n;
+        for (i = 0; i < n; i++)
+            cv_rect(6 + i * sw, 104, sw - 1, on && i == en_rep_slice ? 8 : 5,
+                    on && i == en_rep_slice ? K_ACC : on ? knob_col(0) : K_PANEL);
     }
-    {   /* the tape stop: a reel, turning at the tape's speed */
-        int32_t cx = 40, cy = 96, k;
-        float sp = en_tape_speed;
-        md.spin += sp * 0.21f;
-        if (md.spin > 1.0f)
-            md.spin -= 1.0f;
-        cv_disc(cx, cy, 6, K_PANEL);
-        for (k = 0; k < 3; k++) {
-            float a = (md.spin + (float)k / 3.0f) * FM_TWO_PI;
-            cv_line(cx, cy, cx + (int32_t)(fm_cosf(a) * 18.0f), cy + (int32_t)(fm_sinf(a) * 18.0f), knob_col(1));
-        }
-        for (k = 0; k < 32; k++) {
-            float a = (float)k * (FM_TWO_PI / 32.0f);
-            cv_rect(cx + (int32_t)(fm_cosf(a) * 20.0f), cy + (int32_t)(fm_sinf(a) * 20.0f), 1, 1, K_LINE);
-        }
-        en_param_text(P_TSTOP, proj.par[P_TSTOP], t);
-        cv_text(8, 122, &FONT_XS, "STOP", K_DIM);
-        cv_text(36, 122, &FONT_XS, t, proj.par[P_TSTOP] ? K_ACC : K_TEXT);
-    }
-    {   /* the wash: a vessel filling */
-        int32_t x0 = 92, y0 = 66, w = 56, h = 54, f = h * proj.par[P_WASH] / 100;
-        cv_rect(x0, y0, 1, h, K_LINE);
-        cv_rect(x0 + w, y0, 1, h, K_LINE);
-        cv_rect(x0, y0 + h, w + 1, 1, K_LINE);
-        for (i = 0; i < f; i += 3)
-            cv_rect(x0 + 2, y0 + h - 1 - i, w - 3, 2, mix(K_BG, knob_col(2), 6 + 10 * i / (h ? h : 1)));
-        en_param_text(P_WASH, proj.par[P_WASH], t);
-        cv_text(x0, 122, &FONT_XS, "WASH", K_DIM);
-        cv_text(x0 + 34, 122, &FONT_XS, t, proj.par[P_WASH] ? K_ACC : K_TEXT);
-    }
-    {   /* the DJ filter */
-        int32_t x0 = 160, y0 = 86, w = 72, c = x0 + w / 2, v = proj.par[P_DJF] * (w / 2) / 50;
-        cv_rect(x0, y0, w, 6, K_PANEL);
-        cv_rect(c, y0 - 4, 1, 14, K_TEXT);
+    {   /* Wash and the DJ filter, as bars */
+        int32_t c = 146 + 44, v = proj.par[P_DJF] * 44 / 50;
+        cv_text(6, 116, &FONT_XS, "WASH", K_DIM);
+        cv_rect(40, 121, 72, 4, K_PANEL);
+        cv_rect(40, 121, 72 * proj.par[P_WASH] / 100, 4, knob_col(2));
+        cv_text(124, 116, &FONT_XS, "DJ", K_DIM);
+        cv_rect(c - 44, 121, 88, 4, K_PANEL);
+        cv_rect(c, 118, 1, 10, K_TEXT);
         if (v < 0)
-            cv_rect(c + v, y0, -v, 6, knob_col(3));
+            cv_rect(c + v, 121, -v, 4, knob_col(3));
         else if (v > 0)
-            cv_rect(c + 1, y0, v, 6, knob_col(3));
-        cv_text(x0, y0 - 16, &FONT_XS, "LP", K_DIM);
-        cv_text(x0 + w - text_w(&FONT_XS, "HP"), y0 - 16, &FONT_XS, "HP", K_DIM);
+            cv_rect(c + 1, 121, v, 4, knob_col(3));
         en_param_text(P_DJF, proj.par[P_DJF], t);
-        cv_text(x0, 122, &FONT_XS, "DJ", K_DIM);
-        cv_text(x0 + 18, 122, &FONT_XS, t, proj.par[P_DJF] ? K_ACC : K_TEXT);
+        (void)t;
     }
 }
 

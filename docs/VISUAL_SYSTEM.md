@@ -113,6 +113,27 @@ only, so they cost less than the scenes.
 Captures: `visuals/layers-era1-after-dark.png` … `layers-era4-cut-and-paste.png` (every layer page in every era)
 and `visuals/modules-sheet.png` (the Mixer, the Master and Live in each era).
 
+## v2.1: the Rack layout
+
+The screen's frame is HALF-LIGHT's own now. AMB-1's frame, the header on top and the rings below, is gone; the
+scenes, palettes and module pages are unchanged inside the same 240 × 144 main band (`app/ui.c`: `KNB_Y`, `MAIN_Y`,
+`HDR_Y`).
+- **Top (56 px): the four knobs as cells.** Each has its name in small capitals and its value large (capitals; the
+  smaller bold when it wouldn't fit). Under the value is a bar in the knob's colour: from the middle for a signed
+  value, as steps for a switch. The cell being turned is tinted.
+- **Middle (144 px):** the era's scene, or a layer's module page.
+- **Bottom (40 px): the status strip.**
+  - Its first line holds the piece in its tag, the key and the mode, the beat light, the tempo, LOAD (the CPU
+    guard), the unsaved dot and the battery.
+  - Its second line, under a hairline, holds the page in small capitals, its layers as tabs and the eight pages'
+    dots.
+
+The two proposals not built, B "Readout" and C "Cells", are in `visuals/layouts/` with A, each over the four eras,
+the Mixer and Live (`tools/layout_mocks.py`).
+
+The Live page draws the keyboard's map: the keys F3–E4 as they lie, each named, the one playing lit, and what plays
+under it (the repeat's slices, or the tape's speed).
+
 ## Transitions, intro, splash
 
 - **A change of era** (PRESETS to the other piece of a pair stays in the era): over 0.9 s (smoothstep) the

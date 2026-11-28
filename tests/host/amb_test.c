@@ -333,6 +333,17 @@ int main(void)
                 en_set(X[k][0], X[k][1]);
                 run((float)X[k][2]);
             }
+            for (k = 0; k < EN_LK_N; k++) {      /* v2.1: every LIVE key held, then let go */
+                en_live_amt(EN_LA_DECAY, k * 9);
+                en_live_key(k);
+                run(2.5f);
+                CHECK(en_live_act == k, "live key %d not playing", k);
+                en_live_key(k == 3 ? 7 : EN_LK_NONE);   /* (once, one key straight to another) */
+                run(1.0f);
+                en_live_key(EN_LK_NONE);
+                run(0.5f);
+            }
+            CHECK(en_live_act == EN_LK_NONE, "live keys not let go");
             CHECK(!bad && !en_host.nonfinite, "v2 extremes, piece %d: not finite", pc);
             CHECK(!en_host.denorm, "v2 extremes, piece %d: %u denormals", pc, en_host.denorm);
             CHECK(en_host.sat < 44100u / 10u, "v2 extremes, piece %d: the limiter past its knee %u samples", pc,

@@ -87,6 +87,15 @@ void en_freeze(int on);
 void en_seed(uint32_t s);                      /* stir some entropy into the generators */
 void en_panic(void);                           /* everything quiet, now */
 void en_regrow(void);                          /* a new piece: fresh loops, the home chord */
+/* LIVE on the keyboard (v2.1): what the key held now plays, momentarily; EN_LK_NONE lets go (back to the live sound on
+ * the grid). And LIVE's two continuous amounts, 0..100: the repeat's mix (100: the repeat alone) and its decay (each
+ * pass quieter). None of it is kept. */
+enum { EN_LK_NONE = -1, EN_LK_REP4, EN_LK_REP8, EN_LK_REP16, EN_LK_REP32, EN_LK_REP8T, EN_LK_STOP, EN_LK_STOPF,
+       EN_LK_REV, EN_LK_PITCH, EN_LK_DRUMS, EN_LK_CRUSH, EN_LK_GATE, EN_LK_N };
+void en_live_key(int act);
+enum { EN_LA_MIX, EN_LA_DECAY };
+void en_live_amt(int which, int v);
+extern volatile int8_t en_live_act;             /* the action playing now (EN_LK_NONE: none) */
 /* MIDI clock in (as FoMni): ticks drive the 1/16 grid (6 a step) while they keep coming */
 enum { EN_CLK_TICK, EN_CLK_START, EN_CLK_CONTINUE, EN_CLK_STOP };
 void en_clock(int msg);
@@ -118,7 +127,7 @@ extern volatile float en_pad_amp[EN_NPAD];     /* and how loud */
 extern volatile float en_meter[4];             /* the layers' levels now (pad, bells, bass, pulse), 0..~1, for the mixer */
 extern volatile uint8_t en_rep_slice, en_rep_n;/* LIVE's repeat: the slice playing (0..n-1) of n, 0 n: none */
 extern volatile float en_tape_speed;           /* LIVE's tape stop: 1 running .. 0 stopped */
-extern volatile uint8_t en_guard;              /* the CPU guard: how many of v2's costs are set aside now (0..8) */
+extern volatile uint8_t en_guard;              /* the CPU guard: how many of v2's costs are set aside now (0..4) */
 /* the render's cost by part, in ticks of en_ticks (the device's plat_ticks24): the last render's, and the largest since
  * en_prof_reset; parts: pad, bass, bells, drums (and the room), space (echo, plate), master and LIVE, cuts. */
 #define EN_NPROF 7
@@ -152,6 +161,8 @@ typedef struct {
     /* the era's cuts (tools/metrics.py, "cuts on the grid"): how many, how many started off the grid (by more than 1 ms
      * from a 32nd), and, a bar each (to 1024 bars), the 32nds of the bar where a cut started */
     uint32_t frames, cuts, cuts_off_grid, nbars;
+    float fake_load;                             /* > 0: the guard sees this load (of a block) instead of timing it */
+    uint32_t guard_max;                          /* the guard's most steps set aside */
     uint32_t bar_cuts[1024];
 } en_host_stats_t;
 extern en_host_stats_t en_host;
