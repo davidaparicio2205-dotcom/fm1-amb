@@ -58,3 +58,19 @@ release SAVE
 wait 200
 expect par59 0
 expect par62 4
+# v2.4: ±15 dB, progressive as the EQ's
+wait 4000
+tap SEQ
+tap SEQ
+tap SEQ
+expect view 17
+spin K1 14
+expect par58 16
+spin K1 -3
+expect par58 11
+spin K2 40
+expect par59 30
+spin K3 -40
+expect par60 -30
+wait 400
+shot drumeq_max.png
