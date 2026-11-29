@@ -47,7 +47,7 @@ static const uint8_t VIEW_KNOB[NPAGES][4] = {
     {P_BDECAY, P_METAL, P_GLITCH, P_SPREAD},
     {P_BDRIVE, P_BCUT, P_BSUB, P_BGRAIN},
     {P_KICK, P_SNARE, P_HATDEC, P_CRUSH},
-    {P_HPF, P_LPF, P_RES, P_DRIVE},
+    {P_TSTOP, P_REPEAT, P_RES, P_DRIVE},             /* v2.2: Stop and Repeat held from a knob; HP/LP: the DJ's */
     {K_RMIX, K_RDEC, P_WASH, P_DJF},
 };
 static const char *const KNOB_LABEL[NPAGES][4] = {
@@ -64,7 +64,7 @@ static const char *const KNOB_LABEL[NPAGES][4] = {
     {"Decay", "Metal", "Stutter", "Spread"},
     {"Drive", "Cutoff", "Sub", "Grain"},
     {"Kick", "Snare", "Hat decay", "Crush"},
-    {"HP", "LP", "Res", "Drive"},
+    {"Stop", "Repeat", "Res", "Drive"},
     {"Mix", "Decay", "Wash", "DJ filter"},
 };
 
@@ -885,7 +885,7 @@ static int help_lines(int b, const char *l[HELP_LINES])
         case V_BELLTX: L("BELL TEXTURE"); L("DECAY, METAL, STUTTER,"); L(" SPREAD"); L("AGAIN: THE BELLS"); break;
         case V_BASSTX: L("BASS TEXTURE"); L("DRIVE, CUTOFF, SUB,"); L(" GRAIN"); L("AGAIN: THE BASS"); break;
         case V_DRUMTX: L("DRUM TEXTURE"); L("KICK, SNARE, HAT DECAY,"); L(" CRUSH"); L("AGAIN: THE PULSE"); break;
-        case V_MASTER: L("THE MASTER"); L("HIGH-PASS, LOW-PASS,"); L(" RESONANCE, DRIVE"); L("AGAIN: LIVE"); break;
+        case V_MASTER: L("THE MASTER"); L("STOP, REPEAT,"); L(" RESONANCE, DRIVE"); L("AGAIN: LIVE"); break;
         case V_LIVE: L("LIVE: THE KEYS PLAY IT, HELD"); L("WHITE: REPEAT, STOP"); L("BLACK: VARIATIONS"); L("AGAIN: THE SPACE"); break;
         default: break;
         }
