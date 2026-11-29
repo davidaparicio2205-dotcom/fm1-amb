@@ -35,8 +35,9 @@
 enum { G_TUNNEL, G_SIERP, G_CARPET, G_KOCH, G_TREE, G_KALEIDO, G_SPIRO, G_DIALS, G_NFAM };
 static struct {
     uint32_t seed, chord, last_ms, born_ms;
-    float t, zoom, rot, kick, glitch, kick_prev;
+    float t, zoom, rot, kick, glitch, kick_prev, cost;
     uint8_t fam, chords, cut_n, era;
+    int8_t lod;                                  /* the detail given up to keep the frame rate (0 .. -6) */
 } gv;
 static int32_t gs_y0, gs_y1;                     /* the strip being drawn: global rows y0 .. y1 - 1 */
 static float gx_c, gx_s, gx_k;                   /* the camera: cos, sin (with the scale), and the kick's zoom */
@@ -505,7 +506,9 @@ static void draw_visuals(void)
     uint32_t now = plat_ms(), dtm, t0;
     const float speed = 0.15f + 1.85f * (float)proj.vis[0] * 0.01f, react = (float)proj.vis[3] * 0.01f,
                 zk = (float)proj.vis[2] * 0.01f;
-    const int depth = proj.vis[1] / 12;          /* 0 .. 8 */
+    /* Complexity's depth, less what the frame rate needs: a frame that took more than ~30 ms (smoothed) gives up a
+     * level, one under ~20 ms takes one back, so the page holds 24 frames a second and more whatever the figure */
+    const int depth = proj.vis[1] / 12 + gv.lod < 0 ? 0 : proj.vis[1] / 12 + gv.lod;   /* 0 .. 8 */
     float pad = fm_clampf(en_meter[0], 0.0f, 1.0f), bells = fm_clampf(en_meter[1], 0.0f, 1.0f),
           bass = fm_clampf(en_meter[2], 0.0f, 1.0f), dt, kick;
     const int era = vis.era;
@@ -639,5 +642,10 @@ static void draw_visuals(void)
         hl_diag.draw_avg = (hl_diag.draw_avg * 15u + d) / 16u;
         if (d > hl_diag.draw_max && now > 5000u)
             hl_diag.draw_max = d;
+        gv.cost += ((float)d * (1.0f / 24000.0f) - gv.cost) * 0.25f;   /* ms, smoothed over a few frames */
+        if (gv.cost > 30.0f && gv.lod > -6)
+            gv.lod--, gv.cost = 25.0f;           /* (then wait for the new cost to show) */
+        else if (gv.cost < 20.0f && gv.lod < 0)
+            gv.lod++, gv.cost = 25.0f;
     }
 }
