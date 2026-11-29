@@ -4,7 +4,15 @@ The decisions are in [V23_DECISIONS.md](V23_DECISIONS.md), the device's budget i
 
 ## The firmware
 
-@@FIRMWARE@@
+Built by CI from `main` after the v2.3 merge (run 46260534961), and that run's *firmware* artifact:
+- **`app/build/halflight.fwsc`**, the normal build (SHA-256 `dfc3708b…26ca`). **This is the one installed on your FM-1**,
+  running, out of update mode. It is byte for byte the build the emulator and the device tests passed.
+- **`app/build/halflight-diag.fwsc`**, the diagnostics build (SHA-256 `dca64534…e39f`). Setup's foot shows the audio
+  load (now, its peak, its average), the xruns, the guard, the RAM and the stacks' room, and the screen reader now says
+  all of it. Visuals shows its frame rate.
+
+**To load them:** `python3 base/tools/fm1_install.py app/build/halflight.fwsc`. The pieces are kept: format 8 reads
+v2.2's and v2.1's.
 
 **Back to v2.2:** branch `backup-v22`, through its CI artifact or `./build.sh`. v2.2 reads v2.3's project (format 8) as an
 unknown format and starts from the recipes, so keep a note of what you love before going back.
