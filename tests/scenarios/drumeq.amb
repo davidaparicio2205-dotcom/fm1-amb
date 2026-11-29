@@ -1,0 +1,60 @@
+# v2.3, the drum EQ: SEQ's third layer (Pulse, Drum texture, Drum EQ). A band's knob its gain (half dB: par58..61), HOME
+# held and the knob its frequency (par62..65, an index into the sixth-octave steps), HOME + EDIT flat (the frequencies
+# kept). By piece: another piece has its own, the piece's own comes back with it; SAVE held (the recipe) sets it flat.
+# Kept over a save and a restart
+wait 2000
+tap SEQ
+tap SEQ
+tap SEQ
+expect view 17
+shot drumeq_flat.png
+spin K1 8
+expect par58 8
+spin K4 -6
+expect par61 -6
+wait 400
+shot drumeq_set.png
+# HOME held, K1: the low band's frequency, 63 Hz up two steps to 80 Hz; the page stays
+press HOME
+spin K1 2
+wait 300
+shot drumeq_freq.png
+release HOME
+wait 200
+expect view 17
+expect par62 6
+expect par58 8
+# its range's end: 160 Hz at most
+press HOME
+spin K1 30
+release HOME
+expect par62 12
+# HOME + EDIT: flat, the frequencies kept
+press HOME
+tap EDIT
+release HOME
+wait 200
+expect par58 0
+expect par61 0
+expect par62 12
+expect view 17
+# by piece: set it, another piece is flat, back again: its own
+spin K2 10
+expect par59 10
+turn PRESET 1
+expect par59 0
+turn PRESET -1
+expect par59 10
+# kept over a save and a restart
+tap SAVE
+reboot
+wait 500
+expect par59 10
+expect par62 12
+# SAVE held: the piece's recipe, the drum EQ flat
+press SAVE
+wait 1700
+release SAVE
+wait 200
+expect par59 0
+expect par62 4

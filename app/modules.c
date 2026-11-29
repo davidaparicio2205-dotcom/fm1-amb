@@ -323,15 +323,19 @@ static void page_texture(void)
 /* v2.2, the EQ: its response, live (the bands as they glide), on a log grid of 20 Hz .. 20 kHz and -15 .. +15 dB; behind
  * it the output's level in four bands (its own crossovers: a meter, not an analyser of the curve); each band a point in
  * its knob's colour at its frequency and gain; under it the exact readings */
-static void page_eq(void)
+/* v2.3: the drum EQ's page is the same, smaller, the drums' bus measured behind it (dq) */
+static void page_eq(int dq)
 {
     static const float SPLIT[5] = {20.0f, 200.0f, 1000.0f, 5000.0f, 20000.0f};   /* the meter's four bands */
-    int32_t x0 = 10, y0 = 16, w = 220, h = 84, i, py = -1;
+    int32_t x0 = dq ? 40 : 10, y0 = 16, w = dq ? 160 : 220, h = dq ? 70 : 84, i, py = -1;
     char t[12], u[12];
-    mod_ground("EQ", eq_freq_shown() ? "HOME: FREQUENCY" : "FOR THE ROOM");
+    if (dq)
+        mod_ground("DRUM EQ", eq_freq_shown() ? "HOME: FREQUENCY" : "THE PULSE'S OWN");
+    else
+        mod_ground("EQ", eq_freq_shown() ? "HOME: FREQUENCY" : "FOR THE ROOM");
     cv_rect(x0, y0, w, h, K_BG);
     for (i = 0; i < 4; i++) {                    /* the output, by band: a column each, from the floor */
-        float lv = en_eq_band[i], db = lv > 1e-5f ? 20.0f * fm_log2f(lv) * 0.30103f : -99.0f;
+        float lv = dq ? en_deq_band[i] : en_eq_band[i], db = lv > 1e-5f ? 20.0f * fm_log2f(lv) * 0.30103f : -99.0f;
         int32_t xa = x0 + (int32_t)((float)w * fm_log2f(SPLIT[i] * 0.05f) * (1.0f / 9.9658f)),
                 xb = x0 + (int32_t)((float)w * fm_log2f(SPLIT[i + 1] * 0.05f) * (1.0f / 9.9658f)),
                 hh = (int32_t)(fm_clampf((db + 48.0f) * (1.0f / 48.0f), 0.0f, 1.0f) * (float)(h - 2));
@@ -348,7 +352,7 @@ static void page_eq(void)
     cv_rect(x0, y0, w, 1, K_LINE);
     cv_rect(x0, y0 + h - 1, w, 1, K_LINE);
     for (i = 0; i <= 60; i++) {                  /* the curve: 61 points of the four biquads' |H| */
-        float f = 20.0f * fm_exp2f((float)i * (9.9658f / 60.0f)), db = en_eq_resp(f);
+        float f = 20.0f * fm_exp2f((float)i * (9.9658f / 60.0f)), db = dq ? en_deq_resp(f) : en_eq_resp(f);
         int32_t px = x0 + i * w / 60, yy = y0 + h / 2 - (int32_t)(fm_clampf(db, -15.0f, 15.0f) * (float)h / 30.0f);
         if (yy > y0 + h - 2)
             yy = y0 + h - 2;
@@ -361,28 +365,31 @@ static void page_eq(void)
     for (i = 0; i < 4; i++) {                    /* the bands' points, where they are now */
         float db, hz;
         int32_t px, yy;
-        en_eq_state((int)i, &db, &hz);
+        if (dq)
+            en_deq_state((int)i, &db, &hz);
+        else
+            en_eq_state((int)i, &db, &hz);
         px = x0 + (int32_t)((float)w * fm_log2f(hz * 0.05f) * (1.0f / 9.9658f));
         yy = y0 + h / 2 - (int32_t)(fm_clampf(db, -15.0f, 15.0f) * (float)h / 30.0f);
         cv_disc(px, yy, 3, knob_col((int)i));
     }
     for (i = 0; i < 4; i++) {                    /* the readings: "LOW +3.0dB 80Hz", two a row, in the band's colour */
-        int32_t x = 6 + (i & 1) * 118, y = 104 + (i >> 1) * 15, e;
+        int32_t x = 6 + (i & 1) * 118, y = (dq ? 92 : 104) + (i >> 1) * 15, e;
         cv_rect(x, y + 3, 3, 9, knob_col((int)i));
         caps(u, KNOB_LABEL[V_EQ][i], sizeof u);
         e = cv_text(x + 6, y, &FONT_XS, u, K_DIM);
-        db_text(proj.eq_gain[i], t);
+        db_text(dq ? proj.par[P_DEQ0 + i] : proj.eq_gain[i], t);
         e = cv_text(e + 4, y, &FONT_XS, t, K_TEXT);
         e = cv_text(e, y, &FONT_XS, "dB", K_DIM);
-        hz_text(EQ_HZ[proj.eq_freq[i]], t);
+        hz_text(EQ_HZ[dq ? proj.par[P_DEQF0 + i] : proj.eq_freq[i]], t);
         cv_text(e + 4, y, &FONT_XS, t, K_TEXT);
     }
 }
 
 static void draw_module(void)
 {
-    if (ui.view == V_EQ)
-        page_eq();
+    if (ui.view == V_EQ || ui.view == V_DEQ)
+        page_eq(ui.view == V_DEQ);
     else if (ui.view == V_MIXER)
         page_mixer();
     else if (ui.view == V_MASTER)

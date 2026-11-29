@@ -19,26 +19,31 @@
 /* the pages, one a layer (a button each); SELECT steps through them in this order */
 /* the pages: eight a button's (its first layer, A), then the layers behind them (v2): pressing the button of the page
  * you are on goes to its next layer, and back round; another page's button, or SELECT, always lands on layer A */
-/* v2.2: HOME's third layer, the EQ; GLO's second, Visuals */
+/* v2.2: HOME's third layer, the EQ; GLO's second, Visuals. v2.3: SEQ's third, the drum EQ */
 enum { V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SETUP, V_COLOUR, NVIEWS,
-       V_MIXER = NVIEWS, V_PADTX, V_BELLTX, V_BASSTX, V_DRUMTX, V_MASTER, V_LIVE, V_EQ, V_VIS, NPAGES };
+       V_MIXER = NVIEWS, V_PADTX, V_BELLTX, V_BASSTX, V_DRUMTX, V_MASTER, V_LIVE, V_EQ, V_VIS, V_DEQ, NPAGES };
 static const char *const VIEW_NAME[NPAGES] = {"Garden", "Pad", "Bells", "Bass", "Pulse", "Space", "Setup", "Colour",
                                               "Mixer", "Pad texture", "Bell texture", "Bass texture", "Drum texture",
-                                              "Master", "Live", "EQ", "Visuals"};
+                                              "Master", "Live", "EQ", "Visuals", "Drum EQ"};
 static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_ENV, B_ARP, B_LFO, B_SEQ, B_FX, B_GLO, B_SEL};
 static const uint8_t PAGE_BASE[NPAGES] = {V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SETUP, V_COLOUR,
-                                          V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SPACE, V_GARDEN, V_SETUP};
-static const uint8_t PAGE_LAYER[NPAGES] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 1};
+                                          V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SPACE, V_GARDEN, V_SETUP,
+                                          V_PULSE};
+static const uint8_t PAGE_LAYER[NPAGES] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 1, 2};
 static const uint8_t PAGE_NEXT[NPAGES] = {V_MIXER, V_PADTX, V_BELLTX, V_BASSTX, V_DRUMTX, V_MASTER, V_VIS, V_COLOUR,
-                                          V_EQ, V_PAD, V_BELLS, V_BASS, V_PULSE, V_LIVE, V_SPACE, V_GARDEN, V_SETUP};
-static int page_layers(int base) { return base == V_SPACE || base == V_GARDEN ? 3 : base == V_COLOUR ? 1 : 2; }
+                                          V_EQ, V_PAD, V_BELLS, V_BASS, V_DEQ, V_LIVE, V_SPACE, V_GARDEN, V_SETUP,
+                                          V_PULSE};
+static int page_layers(int base)
+{
+    return base == V_SPACE || base == V_GARDEN || base == V_PULSE ? 3 : base == V_COLOUR ? 1 : 2;
+}
 /* the four knobs of each page: a parameter, or one of these; and what the knob is called there */
 enum { K_LEDS = 100, K_CPU, K_NONE, K_RMIX, K_RDEC,     /* K_RMIX, K_RDEC: LIVE's repeat mix and decay (never kept) */
        K_EQ0, K_EQ1, K_EQ2, K_EQ3, K_VIS0, K_VIS1, K_VIS2, K_VIS3 };   /* v2.2: the EQ's gains, the Visuals' knobs */
 static const uint8_t VIEW_KNOB[NPAGES][4] = {
     {P_TEMPO, P_EVOLVE, P_MOTION, P_DRIFT},
     {P_PAD, P_SWELL, P_BRIGHT, P_PADTONE},
-    {P_BELLS, P_DENSITY, P_BTONE, P_BOCT},
+    {P_BELLS, P_DENSITY, P_BTONE, P_BVOICE},         /* v2.3: Voice where Octave was (OCT- and OCT+ are the octave) */
     {P_BASS, P_BASSOCT, P_GLIDE, P_FIFTH},
     {P_PULSE, P_PATTERN, P_SWING, P_HATS},
     {P_ECHO, P_ETIME, P_REVERB, P_SIZE},
@@ -53,11 +58,12 @@ static const uint8_t VIEW_KNOB[NPAGES][4] = {
     {K_RMIX, K_RDEC, P_WASH, P_DJF},
     {K_EQ0, K_EQ1, K_EQ2, K_EQ3},
     {K_VIS0, K_VIS1, K_VIS2, K_VIS3},
+    {P_DEQ0, P_DEQ1, P_DEQ2, P_DEQ3},
 };
 static const char *const KNOB_LABEL[NPAGES][4] = {
     {"Tempo", "Evolve", "Motion", "Drift"},
     {"Level", "Swell", "Bright", "Voice"},
-    {"Level", "Density", "Tone", "Octave"},
+    {"Level", "Density", "Tone", "Voice"},
     {"Level", "Octave", "Glide", "Fifth"},
     {"Level", "Pattern", "Swing", "Hats"},
     {"Echo", "Echo time", "Reverb", "Size"},
@@ -72,6 +78,7 @@ static const char *const KNOB_LABEL[NPAGES][4] = {
     {"Mix", "Decay", "Wash", "DJ filter"},
     {"Low", "Low mid", "High mid", "High"},
     {"Speed", "Complexity", "Zoom", "Reactivity"},
+    {"Low", "Low mid", "High mid", "High"},
 };
 
 #include "era_palette.h"                 /* the screen's colours: the four eras' (and the morph between them) */
@@ -295,7 +302,10 @@ static void hz_text(int hz, char *b)            /* "80HZ", "350HZ", "1.2K", "16K
     }
     *b = 0;
 }
-static int eq_freq_shown(void) { return ui.view == V_EQ && (ui.btn >> B_HOME & 1u); }   /* HOME held: the Hz */
+static int eq_freq_shown(void)                   /* HOME held on either EQ: the Hz */
+{
+    return (ui.view == V_EQ || ui.view == V_DEQ) && (ui.btn >> B_HOME & 1u);
+}
 static void db_text(int hdb, char *b)            /* half dB: "+3.0", "-12.0", "0.0" */
 {
     int a = hdb < 0 ? -hdb : hdb;
@@ -311,7 +321,11 @@ static void db_text(int hdb, char *b)            /* half dB: "+3.0", "-12.0", "0
 static void knob_text(int k, char *b)
 {
     int v = knob_get(k);
-    if (k < P_NPARAMS) {
+    if (k >= P_DEQ0 && k <= P_DEQ3 && eq_freq_shown()) {
+        hz_text(EQ_HZ[proj.par[P_DEQF0 + k - P_DEQ0]], b);
+    } else if (k >= P_DEQ0 && k <= P_DEQ3) {
+        db_text(v, b);
+    } else if (k < P_NPARAMS) {
         en_param_text(k, v, b);
     } else if (k >= K_EQ0 && k <= K_EQ3) {
         if (eq_freq_shown())
@@ -369,6 +383,21 @@ static void knob_set(int k, int v)
 
 /* v2.2, the EQ's frequency: HOME held on the EQ page, a band's knob moves its frequency, a sixth of an octave a
  * detent, within its range (project.c's EQ_LO .. EQ_HI) */
+static void deq_freq_turn(int b, int32_t e)      /* v2.3: the drum EQ's, the same gesture (its own ranges, by piece) */
+{
+    const en_param_t *pi = en_param_info(P_DEQF0 + b);
+    int f = (int)proj.par[P_DEQF0 + b] + (int)e;
+    char t[12], n[12];
+    f = f < pi->lo ? pi->lo : f > pi->hi ? pi->hi : f;
+    if (f == proj.par[P_DEQF0 + b])
+        return;
+    proj.par[P_DEQF0 + b] = (int16_t)f;
+    en_set(P_DEQF0 + b, f);
+    caps(n, KNOB_LABEL[V_DEQ][b], sizeof n);
+    hz_text(EQ_HZ[f], t);
+    say(n, t);
+    mark_dirty();
+}
 static void eq_freq_turn(int b, int32_t e)
 {
     int f = (int)proj.eq_freq[b] + (e > 0 ? 1 : -1) * (int)(e < 0 ? -e : e);
@@ -584,9 +613,19 @@ static void input(void)
             ui.down_t[i] = plat_ms();
             if (i == B_SAVE)
                 ui.reset_done = 0;
-            if (i == B_EDIT && (btn >> B_HOME & 1u) && ui.view == V_EQ) {   /* v2.2: HOME + EDIT on the EQ: flat */
-                project_eq_flat();
-                say("EQ", "FLAT");
+            if (i == B_EDIT && (btn >> B_HOME & 1u) && (ui.view == V_EQ || ui.view == V_DEQ)) {   /* v2.2: HOME +
+                                                  * EDIT on the EQ: flat (v2.3: either EQ, its own) */
+                if (ui.view == V_EQ) {
+                    project_eq_flat();
+                    say("EQ", "FLAT");
+                } else {
+                    int q;
+                    for (q = 0; q < 4; q++) {
+                        proj.par[P_DEQ0 + q] = 0;
+                        en_set(P_DEQ0 + q, 0);
+                    }
+                    say("DRUM EQ", "FLAT");
+                }
                 mark_dirty();
                 ui.btn_used |= m | 1u << B_HOME;
             }
@@ -656,6 +695,9 @@ static void input(void)
         if ((e = plat_enc(EN_K1 + (int)i)) != 0) {
             if (ui.view == V_EQ && (btn >> B_HOME & 1u)) {   /* v2.2: HOME held on the EQ, the band's frequency */
                 eq_freq_turn((int)i, e);
+                ui.btn_used |= 1u << B_HOME;
+            } else if (ui.view == V_DEQ && (btn >> B_HOME & 1u)) {   /* v2.3: and on the drum EQ */
+                deq_freq_turn((int)i, e);
                 ui.btn_used |= 1u << B_HOME;
             } else {
                 turn(EN_K1 + (int)i, VIEW_KNOB[ui.view][i], e);
@@ -986,10 +1028,11 @@ static int help_lines(int b, const char *l[HELP_LINES])
         case V_PADTX: L("PAD TEXTURE"); L("CUTOFF, WIDTH, AIR,"); L(" ATTACK"); L("AGAIN: THE PAD"); break;
         case V_BELLTX: L("BELL TEXTURE"); L("DECAY, METAL, STUTTER,"); L(" SPREAD"); L("AGAIN: THE BELLS"); break;
         case V_BASSTX: L("BASS TEXTURE"); L("DRIVE, CUTOFF, SUB,"); L(" GRAIN"); L("AGAIN: THE BASS"); break;
-        case V_DRUMTX: L("DRUM TEXTURE"); L("KICK, SNARE, HAT DECAY,"); L(" CRUSH"); L("AGAIN: THE PULSE"); break;
+        case V_DRUMTX: L("DRUM TEXTURE"); L("KICK, SNARE, HAT DECAY,"); L(" CRUSH"); L("AGAIN: THE DRUM EQ"); break;
         case V_MASTER: L("THE MASTER"); L("SLOW, REPEAT,"); L(" RESONANCE, DRIVE"); L("AGAIN: LIVE"); break;
         case V_LIVE: L("LIVE: THE KEYS PLAY IT, HELD"); L("WHITE: REPEAT; SLOW + ANY KEY"); L("BLACK: VARIATIONS"); L("AGAIN: THE SPACE"); break;
         case V_EQ: L("THE EQ, FOR THE ROOM"); L("HOME + KNOB: FREQUENCY"); L("HOME + EDIT: FLAT"); L("AGAIN: THE GARDEN"); break;
+        case V_DEQ: L("DRUM EQ, THE PULSE'S OWN"); L("HOME + KNOB: FREQUENCY"); L("HOME + EDIT: FLAT"); L("AGAIN: THE PULSE"); break;
         case V_VIS: L("VISUALS"); L("SPEED, COMPLEXITY,"); L(" ZOOM, REACTIVITY"); L("AGAIN: SETUP"); break;
         default: break;
         }
@@ -998,9 +1041,9 @@ static int help_lines(int b, const char *l[HELP_LINES])
     switch (b) {
     case B_HOME: L("THE GARDEN"); L("TEMPO, EVOLVE, MOTION, DRIFT"); L("+ SELECT: TEMPO"); L("AGAIN: MIXER, EQ"); break;
     case B_ENV: L("THE PAD"); L("LEVEL, SWELL, BRIGHT,"); L(" VOICE"); L("AGAIN: PAD TEXTURE"); break;
-    case B_ARP: L("THE BELLS"); L("LEVEL, DENSITY, TONE,"); L(" OCTAVE"); L("AGAIN: BELL TEXTURE"); break;
+    case B_ARP: L("THE BELLS"); L("LEVEL, DENSITY, TONE,"); L(" VOICE (OCT-/OCT+: OCTAVE)"); L("AGAIN: BELL TEXTURE"); break;
     case B_LFO: L("THE BASS"); L("LEVEL, OCTAVE, GLIDE, FIFTH"); L("AGAIN: BASS TEXTURE"); break;
-    case B_SEQ: L("THE PULSE"); L("LEVEL, PATTERN, SWING, HATS"); L("AGAIN: DRUM TEXTURE"); break;
+    case B_SEQ: L("THE PULSE"); L("LEVEL, PATTERN, SWING, HATS"); L("AGAIN: DRUM TEXTURE,"); L(" DRUM EQ"); break;
     case B_SEL: L("COLOUR"); L("CHORUS, PHASER, CUTS,"); L(" ROOM"); break;
     case B_FX: L("THE SPACE"); L("ECHO, ECHO TIME, REVERB,"); L(" SIZE"); L("AGAIN: MASTER, LIVE"); break;
     case B_GLO: L("SETUP"); L("ROOT, TUNE, MIDI OUT, LIGHTS"); L("AGAIN: VISUALS"); break;
@@ -1279,6 +1322,15 @@ static void sp_value(int k)
         }
         sp_int(s);
         sp_cat(s == 1u ? " second" : " seconds");
+        return;
+    }
+    if (k >= P_DEQ0 && k <= P_DEQ3) {            /* v2.3, the drum EQ: the same words */
+        db_text(knob_get(k), t);
+        sp_cat(t);
+        sp_cat(" dB, ");
+        itoa_u(EQ_HZ[proj.par[P_DEQF0 + k - P_DEQ0]], t);
+        sp_cat(t);
+        sp_cat(" Hz");
         return;
     }
     if (k >= K_EQ0 && k <= K_EQ3) {              /* "plus 3.0 dB at 80 hertz" as the reader words it */
@@ -1692,6 +1744,7 @@ void ui_frame(void)
     vis_tick();
     palette_now();
     en_eq_scope = ui.view == V_EQ;               /* the EQ page's meter: measured only while it is up */
+    en_deq_scope = ui.view == V_DEQ;
     if (ui.view == V_VIS && !ui.help) {          /* v2.2, Visuals: the whole screen, no header, no knob strip */
         ui.sig[0] = ui.sig[2] = 0;               /* (both drawn again as soon as they are back) */
         draw_visuals();
