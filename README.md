@@ -33,7 +33,7 @@ the same tools, and an FM-1 that fails to start twice comes up in a safe mode an
 | ALGORITHM · PRESETS | The mode · the piece (eight, two an era) |
 | OCT− / OCT+ | The bells' octave |
 | SAVE | Saves; held, puts the piece back to its recipe (and Live to neutral) |
-| OCT− + OCT+, 5 s | Update mode (unchanged) |
+| REC held while switching on | Update mode (fm1-base's: the installer reaches it) |
 
 Hold any button for a second and a card says what it does. HALF-LIGHT also tells the
 [FM-1 Screen Reader](https://charlesvestal.github.io/fm1-reader/) what its screen shows, over USB.
