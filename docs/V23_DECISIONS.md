@@ -25,7 +25,8 @@ the sound least and carries the least risk.
    - **With the knob part way** (a slower tape that keeps playing), it is spliced to the newest sound through a 40 ms
      equal-power crossfade of two readings.
    - **Let go,** it crossfades back to the live sound in 60 ms while it spins up.
-   - **The reading is cubic** (Catmull–Rom), and its top image (the half rate's) is averaged out.
+   - **The reading** is a line between frames, with two samples averaged after it, which takes out the half rate's
+     top image. A cubic was tried, but the FM-1's load at its worst asked for the line (see 28).
    - **The test** (`slow_test.py`): the eight pieces, the cuts at 0, 14 holds from 0.2 to 6 s. It finds 0 repeats,
      0 cuts, 0 jumps, and no more clicks than each piece has alone.
 4. **The pop at rest.** The engine's fade at PLAY is clean in every render (no click, its largest step never above the
@@ -91,6 +92,8 @@ the sound least and carries the least risk.
     - **The bands:** v2.2's four (63 Hz, 250 Hz, 3.5 kHz, 10 kHz), on the drums' bus, the one Crush has, before
       Crush. Their ranges: 40–160 Hz, 100 Hz–1 kHz, 1–8 kHz, 5–16 kHz.
     - **Each piece's own:** saved with it, and SAVE held sets it flat (the recipe's).
+    - **In mid and side:** the kick and the snare sit in the middle and only the hats lean, so the side gets the high
+      shelf alone. That is five biquads a sample instead of eight (see 28).
     - **No level compensation**, unlike the general EQ: a boost is heard as one. With all four at +12, the general
       EQ's too and Crush at 100, the limiter stays clear in every piece (`deq_test.sh`).
     - **The sends:** the plate's and the room's are taken before it, as Crush's always were. So a −12 dB high shelf
@@ -174,3 +177,23 @@ the sound least and carries the least risk.
 27. **The null test against `backup-v22`** (and v2.1, v2, the eras) is built with `HL_V22=1`: v2.3's two chosen changes
     to the sound off (the drums' weight and the pad's flares). Everything else is identical, sample for sample. Those
     two are heard in `app/build/ab/v23/`.
+
+## From the FM-1's own numbers
+
+28. **The first v2.3 build, on the FM-1 (360 MHz), at its worst:**
+    - The worst case was the piano, both EQs at +12, Slow pressed over a repeat, and everything else of v2 at its
+      costliest.
+    - It reached a load of 96 % in a block, with 5 xruns, in Fragments. The emulator at 320 MHz had said 83 %.
+    - The device runs about 15 points above the emulator here (its averages too: 53–54 % against ~40 %).
+
+    The emulator's parts at the worst block, against v2.2: the piano +730 µs, the drum EQ +570 µs, Slow's cubic
+    +520 µs. So:
+    - **The piano:** its partials drawn with their level as a line across the chunk, a faded partial skipped, the
+      hammer only while it sounds. The same sound: its renders are unchanged to the hundredth of a dB.
+    - **Slow:** read with a line again.
+    - **The drum EQ:** in mid and side.
+    - **The guard sooner:** 80 % smoothed or 90 % in a block, where it was 88 % and 95 %. It lets go under 70 % (was 75 %).
+      Its first step also sets aside the pad's tamer; its second, the piano's two upper partials and second string.
+29. **The Visuals' detail by the frame rate too.** Static Folk's Visuals page ran at 22 fps on the FM-1. The drawing's
+    own cost did not see the audio's load taking the main loop's time. Under 25 fps a level of detail is given up; it
+    comes back at 28 fps and a cheap frame, 2 s apart.
