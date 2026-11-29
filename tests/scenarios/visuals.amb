@@ -1,0 +1,42 @@
+# v2.2, the Visuals page: GLO's second layer (Setup, Visuals, and round), the whole screen; its four knobs kept;
+# another page's button leaves it; a held GLO there is its card. A still of each era
+wait 2000
+tap GLO
+expect view 6
+tap GLO
+expect view 16
+wait 1500
+shot visuals_era0.png
+spin K1 20
+expect vis0 70
+spin K2 30
+expect vis1 80
+wait 600
+shot visuals_era0_knob.png
+wait 1500
+turn PRESET 2
+wait 2500
+shot visuals_era1.png
+turn PRESET 2
+wait 2500
+shot visuals_era2.png
+turn PRESET 2
+wait 2500
+shot visuals_era3.png
+press GLO
+wait 1200
+shot visuals_help.png
+release GLO
+wait 200
+expect view 16
+tap GLO
+expect view 6
+tap GLO
+expect view 16
+tap ENV
+expect view 1
+tap SAVE
+reboot
+wait 500
+expect vis0 70
+expect vis1 80

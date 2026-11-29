@@ -1,0 +1,79 @@
+# v2.2, the general EQ: HOME's third layer (Garden, Mixer, EQ, and round). A band's knob its gain (half dB), HOME held
+# and the knob its frequency (HOME's release then changes nothing), HOME + EDIT flat. Global: SAVE held (the piece's
+# recipe) and a piece change leave it, a save and a restart keep it. A project of format 6 (v2, v2.1) loads with it flat
+wait 2000
+expect view 0
+tap HOME
+expect view 8
+tap HOME
+expect view 15
+shot eq_flat.png
+spin K1 6
+expect eq0 6
+spin K3 -9
+expect eq2 -9
+wait 300
+expect eqdb0 6
+expect eqdb2 -9
+shot eq_set.png
+# HOME held, K1: the low band's frequency (80 Hz, two sixth-octave steps up: 100 Hz); the page stays
+press HOME
+spin K1 2
+shot eq_freq.png
+release HOME
+wait 200
+expect view 15
+expect eqhz0 100
+expect eq0 6
+# the range's end: 250 Hz at most for the low band
+press HOME
+spin K1 40
+release HOME
+expect eqhz0 250
+press HOME
+spin K1 -5
+release HOME
+expect eqhz0 140
+# SAVE held (the piece back to its recipe) and a piece change: the EQ stays
+press SAVE
+wait 2000
+release SAVE
+expect eq0 6
+turn PRESET 1
+expect eq0 6
+expect eq2 -9
+# kept over a restart
+tap SAVE
+reboot
+wait 500
+expect eq0 6
+expect eq2 -9
+expect eqhz0 140
+expect eqdb0 6
+# HOME + EDIT on the EQ: flat (the frequencies kept), and EDIT's release does not move the chord on
+expect view 0
+tap HOME
+tap HOME
+expect view 15
+press HOME
+tap EDIT
+release HOME
+wait 300
+expect view 15
+expect eq0 0
+expect eq2 0
+expect eqhz0 140
+expect eqdb0 0
+# format 6 (v2, v2.1): loads whole, the EQ flat at its default frequencies, the Visuals' knobs at theirs
+spin K1 4
+expect eq0 4
+storev6
+reboot
+wait 500
+expect eq0 0
+expect eqhz0 80
+expect eqhz1 350
+expect eqhz2 3000
+expect eqhz3 10000
+expect vis0 50
+expect vis3 60
