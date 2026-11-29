@@ -25,7 +25,9 @@ void app_splash(void);
 enum { OBJ_PROJ, OBJ_PANEL, OBJ_NOBJ };
 #define APP_STORE_MAP {0xFC000u, 0xDC000u}
 #define PROJ_MAGIC 0x314F4E45u           /* "ENO1" */
-#define PROJ_FORMAT 7u                   /* 7: v2.2 (the EQ and the Visuals' knobs, the player's: in format 6's
+#define PROJ_FORMAT 8u                   /* 8: v2.3 (the drum EQ and the bells' voice, by piece: 9 settings more,
+                                          * so 6 and 7 are read as their own layout and carried over whole);
+                                          * 7: v2.2 (the EQ and the Visuals' knobs, the player's: in format 6's
                                           * spare bytes, so 6 loads whole with them flat); 6: v2 (the master, the
                                           * textures, the cuts, LIVE: never kept); 5 (the eras) is kept whole, v2's
                                           * settings from the recipes; 3 and 4 keep the

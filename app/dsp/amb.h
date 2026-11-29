@@ -66,10 +66,17 @@ enum {
     P_KICK, P_SNARE, P_HATDEC, P_CRUSH,               /* drum texture */
     P_CUTS, P_CUTSTYLE,                               /* the era's cuts: how many; whose (the recipe's: on no page) */
     P_REPEAT, P_TSTOP, P_WASH, P_DJF,                 /* LIVE: never kept, neutral at a piece change and at boot */
+    /* v2.3 (format 8): the drums' own EQ (gains in half dB; frequencies, an index into EN_EQ_HZ), the bells' voice */
+    P_DEQ0, P_DEQ1, P_DEQ2, P_DEQ3, P_DEQF0, P_DEQF1, P_DEQF2, P_DEQF3, P_BVOICE,
     P_NPARAMS
 };
 #define P_LIVE0 P_REPEAT                              /* the first of LIVE's */
-static inline int en_param_live(int p) { return p >= P_LIVE0 && p < P_NPARAMS; }
+#define P_LIVE1 P_DJF                                 /* and the last */
+static inline int en_param_live(int p) { return p >= P_LIVE0 && p <= P_LIVE1; }
+/* the EQs' frequencies (v2.2's general EQ, v2.3's drum EQ): sixth-octave steps, 40 Hz .. 16 kHz */
+#define EN_EQ_NHZ 53
+extern const uint16_t EN_EQ_HZ[EN_EQ_NHZ];
+enum { EN_BV_BELLS, EN_BV_PIANO, EN_BV_FELT, EN_NBV };   /* the bells' voices */
 typedef struct {
     const char *name;
     int16_t lo, hi, def;
@@ -143,6 +150,11 @@ void en_eq(int band, int gain_hdb, int hz);
 float en_eq_resp(float hz);                    /* its response now at hz, dB (gliding: as heard) */
 void en_eq_state(int band, float *db, float *hz);
 extern volatile uint8_t en_eq_scope;           /* 1 while the EQ page is up: the output measured by band */
+/* v2.3, the drum EQ (P_DEQ*, the drums' bus): its response now, its state; its analyser while its page is up */
+float en_deq_resp(float hz);
+void en_deq_state(int band, float *db, float *hz);
+extern volatile uint8_t en_deq_scope;
+extern volatile float en_deq_band[4];
 extern volatile float en_eq_band[4];           /* that measure, 0..~1.5 */              /* the CPU guard: how many of v2's costs are set aside now (0..4) */
 /* the render's cost by part, in ticks of en_ticks (the device's plat_ticks24): the last render's, and the largest since
  * en_prof_reset; parts: pad, bass, bells, drums (and the room), space (echo, plate), master and LIVE, cuts. */

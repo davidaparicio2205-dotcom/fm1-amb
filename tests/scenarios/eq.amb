@@ -77,3 +77,20 @@ expect eqhz2 3000
 expect eqhz3 10000
 expect vis0 50
 expect vis3 60
+# format 7 (v2.2): loads whole, the EQ and the Visuals' knobs kept; v2.3's settings (the drum EQ, the bells' voice) at
+# the recipe's (flat, the bells)
+tap HOME
+tap HOME
+expect view 15
+spin K2 6
+expect eq1 6
+storev7
+reboot
+wait 500
+expect eq1 6
+expect eqhz1 350
+expect par58 0
+expect par61 0
+expect par62 4
+expect par66 0
+expect vis0 50

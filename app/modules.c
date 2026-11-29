@@ -95,7 +95,7 @@ static void page_master(void)
     float hp, lp, q;
     int32_t x0 = 10, y0 = 18, w = 220, h = 84, i, py = -1;
     char t[12];
-    mod_ground("MASTER", "STOP REP RES DRV");
+    mod_ground("MASTER", "SLOW REP RES DRV");
     en_master_state(&hp, &lp, &q);
     cv_rect(x0, y0, w, h, K_BG);
     for (i = 0; i < 3; i++) {                    /* 100 Hz, 1 kHz, 10 kHz */
@@ -131,7 +131,7 @@ static void page_master(void)
     }
     {   /* the readings: each in its knob's colour */
         static const uint8_t P[4] = {P_TSTOP, P_REPEAT, P_RES, P_DRIVE};
-        static const char *const N[4] = {"STOP", "REP", "RES", "DRV"};
+        static const char *const N[4] = {"SLOW", "REP", "RES", "DRV"};
         for (i = 0; i < 4; i++) {
             int32_t x = 6 + i * 58, e;
             cv_rect(x, 108, 3, 9, knob_col((int)i));
@@ -155,7 +155,7 @@ static void page_master(void)
  * playing lit; under it what plays (the repeat's slices, or the tape's speed), then Wash and the DJ filter */
 static void page_live(void)
 {
-    static const char *const WN[7] = {"1/4", "1/8", "1/16", "1/32", "1/8T", "STOP", "FAST"};
+    static const char *const WN[7] = {"1/4", "1/8", "1/16", "1/32", "1/8T", "SLOW", "FAST"};
     static const int8_t WK[7] = {0, 2, 4, 6, 7, 9, 11};           /* the white keys' indexes (0 = F3) */
     static const char *const BN[5] = {"REV", "PIT", "DRM", "CRS", "GAT"};
     static const int8_t BK[5] = {1, 3, 5, 8, 10};

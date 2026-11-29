@@ -42,7 +42,14 @@ static const en_param_t PARAMS[P_NPARAMS] = {
     {"Kick", -50, 50, 0},     {"Snare", -50, 50, 0},    {"Hat decay", -50, 50, 0}, {"Crush", 0, 100, 0},
     {"Cuts", 0, 100, 0},      {"Cut style", 0, EN_NERAS - 1, 0},
     {"Repeat", 0, 4, 0},      {"Slow", 0, 100, 0},      {"Wash", 0, 100, 0},      {"DJ filter", -50, 50, 0},
+    {"Low", -24, 24, 0},      {"Low mid", -24, 24, 0},  {"High mid", -24, 24, 0}, {"High", -24, 24, 0},
+    {"Low Hz", 0, 12, 4},     {"Low mid Hz", 8, 28, 16}, {"High mid Hz", 28, 46, 39}, {"High Hz", 42, 52, 48},
+    {"Voice", 0, EN_NBV - 1, 0},
 };
+const uint16_t EN_EQ_HZ[EN_EQ_NHZ] = {40, 45, 50, 56, 63, 71, 80, 90, 100, 112, 125, 140, 160, 180, 200, 224, 250, 280,
+                                      315, 350, 400, 450, 500, 560, 630, 710, 800, 900, 1000, 1120, 1250, 1400, 1600,
+                                      1800, 2000, 2240, 2500, 2800, 3000, 3500, 4000, 4500, 5000, 5600, 6300, 7100,
+                                      8000, 9000, 10000, 11200, 12500, 14000, 16000};
 const en_param_t *en_param_info(int i) { return (i >= 0 && i < P_NPARAMS) ? &PARAMS[i] : &PARAMS[0]; }
 
 /* the pieces: eight recipes for the whole garden (the FM-1's PRESETS, the web app's cards), two an era
@@ -88,6 +95,7 @@ void en_piece(int i, int16_t *par, uint16_t *pool)
 }
 
 static const char *const PADTONE_NAME[4] = {"Rhodes", "Voices", "Strings", "Formant"};
+static const char *const BVOICE_NAME[EN_NBV] = {"Bells", "Piano", "Felt"};
 static const char *const PATTERN_NAME[8] = {"None", "Heart", "Half", "'80s", "Four", "UK", "2-step", "Broken"};
 static const char *const ETIME_NAME[6] = {"1/4.", "1/2", "1/2.", "1 bar", "2 bars", "4 bars"};
 static const float ETIME_BEATS[6] = {1.5f, 2.0f, 3.0f, 4.0f, 8.0f, 16.0f};
@@ -142,6 +150,10 @@ void en_param_text(int i, int v, char *b)
         s = "Open";
     else if (i == P_DJF && v == 0)
         s = "Flat";
+    else if (i >= P_DEQ0 && i <= P_DEQ3 && v == 0)
+        s = "0 dB";
+    else if (i == P_BVOICE)
+        s = BVOICE_NAME[(unsigned)v < EN_NBV ? v : 0];
     if (s) {
         int k = 0;
         while (s[k] && k < 9) {
@@ -172,8 +184,20 @@ void en_param_text(int i, int v, char *b)
         *b = 0;
         return;
     }
-    if (i == P_HPF || i == P_LPF) {              /* the cutoff, as heard: "120Hz", "4.2k" */
-        float f = i == P_HPF ? hp_hz((float)v * 0.01f) : lp_hz((float)(100 - v) * 0.01f);
+    if (i >= P_DEQ0 && i <= P_DEQ3) {            /* half dB: "+3.5dB" */
+        int a = v < 0 ? -v : v;
+        *b++ = v < 0 ? '-' : '+';
+        b = itoa_s(a / 2, b);
+        *b++ = '.';
+        *b++ = a & 1 ? '5' : '0';
+        *b++ = 'd', *b++ = 'B';
+        *b = 0;
+        return;
+    }
+    if (i == P_HPF || i == P_LPF || (i >= P_DEQF0 && i <= P_DEQF3)) {   /* the cutoff, as heard: "120Hz", "4.2k" */
+        float f = i == P_HPF ? hp_hz((float)v * 0.01f)
+                  : i == P_LPF ? lp_hz((float)(100 - v) * 0.01f)
+                               : (float)EN_EQ_HZ[(unsigned)v < EN_EQ_NHZ ? v : 0];
         int hz = (int)(f + 0.5f);
         if (hz < 1000) {
             b = itoa_s(hz, b);
@@ -375,6 +399,7 @@ void en_eq(int band, int gain_hdb, int hz)
     post(C_EQF, band & 3, hz < 20 ? 20 : hz > 20000 ? 20000 : hz);
 }
 static void eq_target(int b, int which, int v);
+static void deq_target(int b, int which, int v);
 static void live_key(int act, int slow);
 static int16_t live_amt[2] = {100, 0};
 
@@ -1434,6 +1459,8 @@ static void apply(int p, int v)
         if (!v)
             en_midi_out(0xB0, 123, 0);
         break;
+    case P_DEQ0: case P_DEQ1: case P_DEQ2: case P_DEQ3: deq_target(p - P_DEQ0, 0, v); break;
+    case P_DEQF0: case P_DEQF1: case P_DEQF2: case P_DEQF3: deq_target(p - P_DEQF0, 1, EN_EQ_HZ[v]); break;
     default: break;
     }
 }
@@ -2290,15 +2317,18 @@ static void render_room(uint32_t n)
 
 static void drums_repeat(uint32_t n);
 static int drums_rep_on(void);
+static void deq_bus(uint32_t n);
+static uint8_t deq_on;
 static void render_drums(uint32_t n)
 {
     uint32_t j;
     const float g = pulse_vol * 1.1f;
     drum_t *v;
     const int crush = par[P_CRUSH] > 0 && (drum[0].on || drum[1].on || drum[2].on),
-              drep = drums_rep_on();               /* the drums-alone repeat (a key's) */
+              drep = drums_rep_on(),               /* the drums-alone repeat (a key's) */
+              dq = deq_on;                         /* (v2.3) the drum EQ */
     dbl = mixl, dbr = mixr;
-    if (crush || drep) {
+    if (crush || drep || dq) {
         for (j = 0; j < n; j++)
             padl[j] = padr[j] = 0.0f;
         dbl = padl, dbr = padr;
@@ -2332,6 +2362,8 @@ static void render_drums(uint32_t n)
         render_hat(&drum[2], n, g * 0.14f, 1.0f, 0.7f);   /* open: a little left */
     if (drep)
         drums_repeat(n);                         /* the drums' bus recorded, or replaced by its loop */
+    if (dq)
+        deq_bus(n);                              /* the drum EQ, before Crush */
     if (crush) {                                 /* Crush: 16 bits down to 4, then the rate held down to an 8th */
         static float hl, hr;
         static int hc;
@@ -2346,7 +2378,7 @@ static void render_drums(uint32_t n)
             mixl[j] += hl;
             mixr[j] += hr;
         }
-    } else if (drep) {
+    } else if (drep || dq) {
         for (j = 0; j < n; j++) {
             mixl[j] += padl[j];
             mixr[j] += padr[j];
@@ -2460,13 +2492,24 @@ void en_master_state(float *hp, float *lp, float *q)
 typedef struct {
     float b0, b1, b2, a1, a2;
 } bqc_t;
-static struct {
+typedef struct {
     float g, f, gt, ft;                          /* dB and Hz, now and the targets */
     uint8_t on;
     bqc_t c;
     float z[2][2];                               /* transposed direct form II, a side */
-} eq[EQ_N] = {{0, 80, 0, 80, 0, {1, 0, 0, 0, 0}, {{0}}}, {0, 350, 0, 350, 0, {1, 0, 0, 0, 0}, {{0}}},
-              {0, 3000, 0, 3000, 0, {1, 0, 0, 0, 0}, {{0}}}, {0, 10000, 0, 10000, 0, {1, 0, 0, 0, 0}, {{0}}}};
+} eqb_t;
+static eqb_t eq[EQ_N] = {{0, 80, 0, 80, 0, {1, 0, 0, 0, 0}, {{0}}}, {0, 350, 0, 350, 0, {1, 0, 0, 0, 0}, {{0}}},
+                         {0, 3000, 0, 3000, 0, {1, 0, 0, 0, 0}, {{0}}}, {0, 10000, 0, 10000, 0, {1, 0, 0, 0, 0}, {{0}}}};
+/* v2.3, the drum EQ: the same four bands (a low shelf, two peaks of Q 0.9, a high shelf) on the drums' bus, by piece:
+ * 63 Hz the kick's thump, 250 Hz the snare's body, 3.5 kHz the attack, 10 kHz the hats and the air. Flat, the drums
+ * never go through it */
+static eqb_t deq[EQ_N] = {{0, 63, 0, 63, 0, {1, 0, 0, 0, 0}, {{0}}}, {0, 250, 0, 250, 0, {1, 0, 0, 0, 0}, {{0}}},
+                          {0, 3500, 0, 3500, 0, {1, 0, 0, 0, 0}, {{0}}}, {0, 10000, 0, 10000, 0, {1, 0, 0, 0, 0}, {{0}}}};
+static uint8_t deq_on;
+static float deq_mk = 1.0f;
+volatile uint8_t en_deq_scope;
+volatile float en_deq_band[EQ_N];
+static float deqs_lp[3], deqs_acc[EQ_N];
 static uint8_t eq_on;                            /* any band not flat (or still gliding) */
 static float eq_mk = 1.0f;                       /* the level's compensation */
 volatile uint8_t en_eq_scope;                    /* the EQ page is up: measure the output by band */
@@ -2507,23 +2550,32 @@ static float bq_pow(const bqc_t *c, float ph)   /* |H|^2 where ph = sin^2(w/2) (
                 d = sa * sa - 4.0f * ph * (c->a1 + 4.0f * c->a2 + c->a1 * c->a2) + 16.0f * ph * ph * c->a2;
     return fm_maxf(n, 1e-20f) / fm_maxf(d, 1e-20f);
 }
-float en_eq_resp(float hz)                       /* the EQ's response now at hz, dB (for the screen) */
+static float bands_resp(const eqb_t *e, float hz)
 {
     const float sh = fm_sinf(FM_PI * hz * (1.0f / EN_SR)), ph = sh * sh;
     float p = 1.0f;
     int b;
     for (b = 0; b < EQ_N; b++)
-        if (eq[b].on)
-            p *= bq_pow(&eq[b].c, ph);
+        if (e[b].on)
+            p *= bq_pow(&e[b].c, ph);
     return 10.0f * fm_log2f(fm_maxf(p, 1e-12f)) * 0.30103f;
 }
+float en_eq_resp(float hz) { return bands_resp(eq, hz); }    /* the EQ's response now at hz, dB (for the screen) */
+float en_deq_resp(float hz) { return bands_resp(deq, hz); }
 void en_eq_state(int band, float *db, float *hz)
 {
     *db = eq[band & 3].g;
     *hz = eq[band & 3].f;
 }
+void en_deq_state(int band, float *db, float *hz)
+{
+    *db = deq[band & 3].g;
+    *hz = deq[band & 3].f;
+}
 
-static void eq_chunk(uint32_t n)                 /* once a chunk: the glides, the coefficients, the compensation */
+static void bands_chunk(eqb_t *eq, uint8_t *on, float *mk, uint32_t n, int top)   /* once a chunk: the glides,
+                                                  * the coefficients, the compensation (v2.2's; top: and never less than
+                                                  * half the highest boost, the output's own; -1: none) */
 {
     /* the compensation's ears: nine points, 55 Hz .. 14 kHz, weighted toward the middle as loudness is heard (their
      * sin^2(w/2) at 44.1 kHz) */
@@ -2550,7 +2602,7 @@ static void eq_chunk(uint32_t n)                 /* once a chunk: the glides, th
         }
         any |= eq[b].on;
     }
-    if (moved) {
+    if (moved && top >= 0) {
         float p = 0.0f, w = 0.0f, avg;
         int i;
         for (i = 0; i < 9; i++) {
@@ -2562,20 +2614,26 @@ static void eq_chunk(uint32_t n)                 /* once a chunk: the glides, th
             w += WT[i];
         }
         avg = 10.0f * fm_log2f(p / w) * 0.30103f;
-        {   /* and never less than half the highest boost: a boost where the energy sits (the bass) still meets the
-             * limiter otherwise */
-            float top = 0.0f;
+        if (top) {   /* and never less than half the highest boost: a boost where the energy sits (the bass) still meets
+                      * the limiter otherwise (the drums' bus, a part of the mix, keeps the average alone) */
+            float hi = 0.0f;
             for (b = 0; b < EQ_N; b++)
-                top = fm_maxf(top, eq[b].g);
-            avg = fm_maxf(avg, 0.5f * top);
+                hi = fm_maxf(hi, eq[b].g);
+            avg = fm_maxf(avg, 0.5f * hi);
         }
-        eq_mk = avg > 0.0f ? fm_db2lin(-avg) : 1.0f;
+        *mk = avg > 0.0f ? fm_db2lin(-avg) : 1.0f;
     }
-    eq_on = (uint8_t)any;
+    *on = (uint8_t)any;
     if (!any)
-        eq_mk = 1.0f;
+        *mk = 1.0f;
 }
-static inline void eq_sample(float *l, float *r)
+static void eq_chunk(uint32_t n)
+{
+    bands_chunk(eq, &eq_on, &eq_mk, n, 1);
+    bands_chunk(deq, &deq_on, &deq_mk, n, -1);   /* (the drums' bus: no compensation, a boost heard as one;
+                                                  * the limiter stays clear at every extreme, tests/host/deq_test.sh) */
+}
+static inline void bands_sample(eqb_t *eq, float mk, float *l, float *r)
 {
     float x[2] = {*l, *r};
     int b, s;
@@ -2590,15 +2648,46 @@ static inline void eq_sample(float *l, float *r)
             x[s] = y;
         }
     }
-    *l = x[0] * eq_mk;
-    *r = x[1] * eq_mk;
+    *l = x[0] * mk;
+    *r = x[1] * mk;
 }
-static void eq_flush(void)
+static inline void eq_sample(float *l, float *r) { bands_sample(eq, eq_mk, l, r); }
+static void bands_flush(eqb_t *eq)
 {
     int b, s;
     for (b = 0; b < EQ_N; b++)
         for (s = 0; s < 2; s++)
             eq[b].z[s][0] = fm_flush(eq[b].z[s][0]), eq[b].z[s][1] = fm_flush(eq[b].z[s][1]);
+}
+static void eq_flush(void) { bands_flush(eq); }
+static void deq_bus(uint32_t n)                  /* the drum EQ on the drums' bus (padl, padr); its analyser */
+{
+    static const float K[3] = {0.0281f, 0.1327f, 0.5098f};   /* as the EQ page's: ~200 Hz, ~1 kHz, ~5 kHz */
+    uint32_t j;
+    int b;
+    for (j = 0; j < n; j++)
+        bands_sample(deq, deq_mk, &padl[j], &padr[j]);
+    bands_flush(deq);
+    if (!en_deq_scope)
+        return;
+    for (j = 0; j < n; j++) {
+        float x = 0.5f * (padl[j] + padr[j]) * 0.36f, lo, prev = 0.0f;
+        for (b = 0; b < 3; b++) {
+            deqs_lp[b] += K[b] * (x - deqs_lp[b]);
+            lo = deqs_lp[b] - prev;
+            deqs_acc[b] += lo * lo;
+            prev = deqs_lp[b];
+        }
+        lo = x - deqs_lp[2];
+        deqs_acc[3] += lo * lo;
+    }
+    for (b = 0; b < EQ_N; b++) {
+        float v = fm_sqrtf(deqs_acc[b] / (float)(n ? n : 1)) * 3.0f;
+        en_deq_band[b] = en_deq_band[b] * 0.8f + fm_minf(v, 1.5f) * 0.2f;
+        deqs_acc[b] = 0.0f;
+    }
+    for (b = 0; b < 3; b++)
+        deqs_lp[b] = fm_flush(deqs_lp[b]);
 }
 static void eq_scope(const int32_t *out, uint32_t n)   /* the EQ page's analyser: three one-pole crossovers, mono */
 {
@@ -2623,6 +2712,13 @@ static void eq_scope(const int32_t *out, uint32_t n)   /* the EQ page's analyser
     }
     for (b = 0; b < 3; b++)
         eqs_lp[b] = fm_flush(eqs_lp[b]);
+}
+static void deq_target(int b, int which, int v)  /* (apply) the drum EQ's: a band's gain in half dB, or its Hz */
+{
+    if (which == 0)
+        deq[b & 3].gt = (float)v * 0.5f;
+    else
+        deq[b & 3].ft = (float)v;
 }
 static void eq_target(int b, int which, int v)   /* (drain) a band's gain in half dB, or its frequency in Hz */
 {

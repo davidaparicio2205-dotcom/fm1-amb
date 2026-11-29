@@ -30,6 +30,8 @@ run filters sh -c "$CC -O2 -ffp-contract=off -std=c99 -DEN_HOST -Iapp/dsp -Ibase
     tests/host/render.c app/dsp/amb.c -lm && sh tests/host/filters_test.sh $OUT/render"
 run eq sh -c "$CC -O2 -ffp-contract=off -std=c99 -DEN_HOST -Iapp/dsp -Ibase/include -o $OUT/render \
     tests/host/render.c app/dsp/amb.c -lm && sh tests/host/eq_test.sh $OUT/render"
+run deq sh -c "$CC -O2 -ffp-contract=off -std=c99 -DEN_HOST -Iapp/dsp -Ibase/include -o $OUT/render \
+    tests/host/render.c app/dsp/amb.c -lm && sh tests/host/deq_test.sh $OUT/render"
 run tapestop sh -c "$CC -O2 -ffp-contract=off -std=c99 -DEN_HOST -Iapp/dsp -Ibase/include -o $OUT/render \
     tests/host/render.c app/dsp/amb.c -lm && python3 tests/host/tapestop_test.py $OUT/render"
 run slow sh -c "$CC -O2 -ffp-contract=off -std=c99 -DEN_HOST -Iapp/dsp -Ibase/include -o $OUT/render \

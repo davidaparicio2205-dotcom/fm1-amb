@@ -49,7 +49,7 @@ static const uint8_t VIEW_KNOB[NPAGES][4] = {
     {P_BDECAY, P_METAL, P_GLITCH, P_SPREAD},
     {P_BDRIVE, P_BCUT, P_BSUB, P_BGRAIN},
     {P_KICK, P_SNARE, P_HATDEC, P_CRUSH},
-    {P_TSTOP, P_REPEAT, P_RES, P_DRIVE},             /* v2.2: Stop and Repeat held from a knob; HP/LP: the DJ's */
+    {P_TSTOP, P_REPEAT, P_RES, P_DRIVE},             /* v2.2: Slow and Repeat held from a knob; HP/LP: the DJ's */
     {K_RMIX, K_RDEC, P_WASH, P_DJF},
     {K_EQ0, K_EQ1, K_EQ2, K_EQ3},
     {K_VIS0, K_VIS1, K_VIS2, K_VIS3},
@@ -68,7 +68,7 @@ static const char *const KNOB_LABEL[NPAGES][4] = {
     {"Decay", "Metal", "Stutter", "Spread"},
     {"Drive", "Cutoff", "Sub", "Grain"},
     {"Kick", "Snare", "Hat decay", "Crush"},
-    {"Stop", "Repeat", "Res", "Drive"},
+    {"Slow", "Repeat", "Res", "Drive"},
     {"Mix", "Decay", "Wash", "DJ filter"},
     {"Low", "Low mid", "High mid", "High"},
     {"Speed", "Complexity", "Zoom", "Reactivity"},
@@ -176,23 +176,32 @@ static const char *mode_name(void)
 /* ----------------------------------------------------- LIVE on the keys --- */
 /* v2.1: on the Live layer the keys stop editing the scale and play LIVE, momentarily: a key sounds while it is held;
  * let go, the live sound comes back on the grid. Of several held, the last pressed plays; let go, the one before it
- * (if still held) plays again. The same notes by MIDI, on this layer only. The scale is never touched from here. */
+ * (if still held) plays again. The same notes by MIDI, on this layer only. The scale is never touched from here.
+ * v2.3: Slow's two keys are held apart, over the rest: Slow with a repeat (or any other key) plays both, Slow last */
 static const int8_t LIVE_KEY[NKEYS] = {     /* key (0 = F3) -> its action (amb.h EN_LK_*), -1 none */
     EN_LK_REP4, EN_LK_REV, EN_LK_REP8, EN_LK_PITCH, EN_LK_REP16, EN_LK_DRUMS, EN_LK_REP32,    /* F3 .. B3 */
     EN_LK_REP8T, EN_LK_CRUSH, EN_LK_STOP, EN_LK_GATE, EN_LK_STOPF,                           /* C4 .. E4 */
     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
 static const char *const LIVE_NAME[EN_LK_N] = {"REPEAT 1/4", "REPEAT 1/8", "REPEAT 1/16", "REPEAT 1/32",
-                                               "REPEAT 1/8T", "STOP", "STOP FAST", "REVERSE", "PITCH DOWN",
+                                               "REPEAT 1/8T", "SLOW", "SLOW FAST", "REVERSE", "PITCH DOWN",
                                                "DRUMS ONLY", "CRUSH", "GATE"};
 static struct {
     int8_t held[8];                              /* the keys held, in the order pressed */
     uint8_t n;
     int16_t amt[2];                              /* Mix, Decay */
 } lv = {{0}, 0, {100, 0}};
-static void live_send(void)
+static int lk_slow(int a) { return a == EN_LK_STOP || a == EN_LK_STOPF; }
+static void live_send(void)                      /* the last pressed of the others, and the last of Slow's */
 {
-    int a = lv.n ? LIVE_KEY[lv.held[lv.n - 1]] : EN_LK_NONE;
-    en_live_key(a);
+    int i, a = EN_LK_NONE, sl = 0;
+    for (i = 0; i < lv.n; i++) {
+        int x = LIVE_KEY[lv.held[i]];
+        if (lk_slow(x))
+            sl = x == EN_LK_STOPF ? 2 : 1;
+        else
+            a = x;
+    }
+    en_live_keys(a, sl);
 }
 static void live_press(int k)
 {
@@ -222,7 +231,7 @@ static void live_release(int k)
 static void live_neutral(void)                   /* everything of LIVE's keys and amounts back to neutral */
 {
     lv.n = 0;
-    en_live_key(EN_LK_NONE);
+    en_live_keys(EN_LK_NONE, 0);
     lv.amt[0] = 100, lv.amt[1] = 0;
     en_live_amt(EN_LA_MIX, 100);
     en_live_amt(EN_LA_DECAY, 0);
@@ -457,7 +466,7 @@ static void set_view(int v)
 {
     if (ui.view == V_LIVE && v != V_LIVE && lv.n) {   /* leaving Live: the keys let go (the scale is theirs again) */
         lv.n = 0;
-        en_live_key(EN_LK_NONE);
+        en_live_keys(EN_LK_NONE, 0);
     }
     ui.view = (uint8_t)v;
     ui.touched = -1;
@@ -978,8 +987,8 @@ static int help_lines(int b, const char *l[HELP_LINES])
         case V_BELLTX: L("BELL TEXTURE"); L("DECAY, METAL, STUTTER,"); L(" SPREAD"); L("AGAIN: THE BELLS"); break;
         case V_BASSTX: L("BASS TEXTURE"); L("DRIVE, CUTOFF, SUB,"); L(" GRAIN"); L("AGAIN: THE BASS"); break;
         case V_DRUMTX: L("DRUM TEXTURE"); L("KICK, SNARE, HAT DECAY,"); L(" CRUSH"); L("AGAIN: THE PULSE"); break;
-        case V_MASTER: L("THE MASTER"); L("STOP, REPEAT,"); L(" RESONANCE, DRIVE"); L("AGAIN: LIVE"); break;
-        case V_LIVE: L("LIVE: THE KEYS PLAY IT, HELD"); L("WHITE: REPEAT, STOP"); L("BLACK: VARIATIONS"); L("AGAIN: THE SPACE"); break;
+        case V_MASTER: L("THE MASTER"); L("SLOW, REPEAT,"); L(" RESONANCE, DRIVE"); L("AGAIN: LIVE"); break;
+        case V_LIVE: L("LIVE: THE KEYS PLAY IT, HELD"); L("WHITE: REPEAT; SLOW + ANY KEY"); L("BLACK: VARIATIONS"); L("AGAIN: THE SPACE"); break;
         case V_EQ: L("THE EQ, FOR THE ROOM"); L("HOME + KNOB: FREQUENCY"); L("HOME + EDIT: FLAT"); L("AGAIN: THE GARDEN"); break;
         case V_VIS: L("VISUALS"); L("SPEED, COMPLEXITY,"); L(" ZOOM, REACTIVITY"); L("AGAIN: SETUP"); break;
         default: break;
