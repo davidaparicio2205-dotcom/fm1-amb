@@ -3,7 +3,8 @@
 # Copyright (C) 2026 David (davidaparicio2205-dotcom)
 # The null test: this engine at rest renders every piece sample for sample as the engine of REF did, the same seed, the
 # same compiler. REF backup-v2 (v2): at the recipes, and with the cuts off. REF backup-eras (before v2): this side's
-# cuts off (the eras had none).
+# cuts off (the eras had none). This side is built with HL_V22=1: v2.3's chosen changes to the sound (docs/V23_DECISIONS.md)
+# off, so the rest is proved unchanged.
 #   tools/null_test.sh [REF] [SECONDS]
 set -eu
 cd "$(dirname "$0")/.."
@@ -18,7 +19,8 @@ for f in app/dsp/amb.c app/dsp/amb.h tests/host/render.c; do
 done
 FL="-O2 -ffp-contract=off -std=c99 -DEN_HOST -Ibase/include"
 $CC $FL -I"$T/ref/app/dsp" -o "$T/render_ref" "$T/ref/tests/host/render.c" "$T/ref/app/dsp/amb.c" -lm
-$CC $FL -Iapp/dsp -o "$T/render_v2" tests/host/render.c app/dsp/amb.c -lm
+$CC $FL -DHL_V22=1 -Iapp/dsp -o "$T/render_v2" tests/host/render.c app/dsp/amb.c -lm   # (v2.3's chosen changes to the
+# sound, the pad's flares tamed and the drums' weight, off: everything else the same, sample for sample)
 fail=0
 # a REF that knows the era's cuts (v2 on): compared with its recipes as they are, and with the cuts off; one from
 # before them (the eras): with the cuts off on this side only

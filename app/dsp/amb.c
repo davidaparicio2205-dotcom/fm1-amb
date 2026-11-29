@@ -2190,6 +2190,11 @@ static void render_hat(drum_t *v, uint32_t n, float g, float pl, float pr)
     v->on = amp > 0.0005f;
 }
 
+/* v2.3, the drums a little deeper (the player: "more body below, the highs kept"): the kick's fundamental 1.6 dB up
+ * against its second harmonic (which keeps carrying it on small speakers), the snare's body (its 190 Hz tone) 4.6 dB
+ * up under the same noise, room and plate. HL_V22: as before */
+#define KICK_BODY (HL_V22 ? 1.0f : 1.2f)
+#define SNARE_BODY (HL_V22 ? 0.5f : 0.85f)
 static void render_snare(drum_t *v, uint32_t n, float g, float pl, float pr)
 {
     uint32_t j;
@@ -2208,7 +2213,7 @@ static void render_snare(drum_t *v, uint32_t n, float g, float pl, float pr)
         hp = in - x2 - 0.9f * x1;                /* noise through a wide, middle band */
         x1 += sn_f * hp;
         x2 += sn_f * x1;
-        x = (1.6f * x1 + 0.5f * sine(ph) * amp) * amp * att * g;   /* the tone dies faster than the noise */
+        x = (1.6f * x1 + SNARE_BODY * sine(ph) * amp) * amp * att * g;   /* the tone dies faster than the noise */
         ph += sn_t;
         if (ph >= 1.0f)
             ph -= 1.0f;
@@ -2302,7 +2307,8 @@ static void render_drums(uint32_t n)
     if (v->on) {
         float ph = v->ph, inc = v->inc, amp = v->amp, att = v->att;
         for (j = 0; j < n; j++) {
-            float x = (sine(ph) + 0.4f * sine(ph * 2.0f)) * amp * att * g * 1.25f;   /* the second harmonic carries it on small speakers */
+            float x = (KICK_BODY * sine(ph) + 0.4f * sine(ph * 2.0f)) * amp * att * g * 1.25f;   /* the second harmonic carries it on small
+                                                  * speakers */
             dbl[j] += x;
             dbr[j] += x;
             rsend[j] += x * 0.1f;
