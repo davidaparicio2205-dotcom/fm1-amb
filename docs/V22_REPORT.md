@@ -105,9 +105,12 @@ if a frame costs too much, the figure gives up a level of recursion until there 
 | The 8 pieces, normal | 40–47 % | 0 | 28–30 (26) | never acted |
 | The modes and pages | 47 % | 0 | 29 (26) | never acted |
 | The 8 pieces at their worst (every texture, the EQ's four bands at +12, cuts at 100, Live's keys) | 47–58 % | 0 | 26–30 (26) | never acted |
-| Visuals at its costliest, an era each (every knob at 100, the EQ at +12, a repeat held) | VIS_CPU | 0 | VIS_FPS | never acted |
+| Visuals at its costliest, an era each (every knob at 100, the EQ at +12, a repeat held) | 47–51 % | 0 | 25–28 (22) | never acted |
 
-**The FM-1 itself** (the diagnostics build, the frame rate as its screen reader says it):
+At its very costliest and at the lowest clock, the frame rate dips for a moment to 22–23 while the detail adjusts.
+The average stays at 25–28.
+
+**The FM-1 itself** (the diagnostics build, the frame rate as its screen reader says it; an FM-1 at 360 MHz):
 
 | Visuals | fps |
 |---|---|
