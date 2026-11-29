@@ -367,7 +367,8 @@ const char *en_chord_name(const int *pcs, int n, char *buf)
 }
 
 /* ------------------------------------------------------------ commands --- */
-enum { C_SET, C_POOL, C_PLAY, C_NEXT, C_FREEZE, C_SEED, C_PANIC, C_CLOCK, C_REGROW, C_LIVE, C_LAMT, C_EQG, C_EQF, C_DUCK };
+enum { C_SET, C_POOL, C_PLAY, C_NEXT, C_FREEZE, C_SEED, C_PANIC, C_CLOCK, C_REGROW, C_LIVE, C_LAMT, C_EQG, C_EQF, C_DUCK,
+       C_HOLD };
 #define QN 128u                                 /* a piece change posts ~62 */
 static uint32_t q[QN];
 static volatile uint32_t q_w, q_r;
@@ -393,6 +394,7 @@ void en_live_key(int act) { post(C_LIVE, act + 1, 0); }
 void en_live_keys(int act, int slow) { post(C_LIVE, act + 1, slow); }
 void en_live_amt(int which, int v) { post(C_LAMT, which, v); }
 void en_duck(void) { post(C_DUCK, 0, 0); }
+void en_hold(int on) { post(C_HOLD, on != 0, 0); }
 void en_eq(int band, int gain_hdb, int hz)
 {
     post(C_EQG, band & 3, gain_hdb < -EN_EQ_MAX ? -EN_EQ_MAX : gain_hdb > EN_EQ_MAX ? EN_EQ_MAX : gain_hdb);
@@ -1703,13 +1705,15 @@ static void play_stop(void)
  * then it comes back (30 ms) */
 static uint8_t dk_wait;                          /* commands held until the output is down */
 static float dk_g = 1.0f, dk_t = 1.0f;
+static uint8_t dk_hold;                          /* (v2.4.1) held down: a save (en_hold) */
+volatile uint8_t en_held;
 static void drain(void)
 {
     if (dk_wait) {
         if (dk_g > 0.0f)
             return;
         dk_wait = 0;
-        dk_t = 1.0f;
+        dk_t = dk_hold ? 0.0f : 1.0f;
     }
     while (q_r != q_w) {
         uint32_t c = q[q_r % QN];
@@ -1764,6 +1768,12 @@ static void drain(void)
             break;
         case C_EQG: eq_target(a, 0, b); break;
         case C_EQF: eq_target(a, 1, b); break;
+        case C_HOLD:                             /* v2.4.1: down and held (a save), or back */
+            dk_hold = (uint8_t)a;
+            dk_t = a ? 0.0f : 1.0f;
+            if (!a)
+                en_held = 0;
+            break;
         case C_DUCK:
             dk_t = 0.0f;
             dk_wait = 1;
@@ -3786,6 +3796,7 @@ void en_render(int32_t *out, uint32_t n, uint32_t gain_q12)
         live_chunk(k);
         cuts_chunk(k);
         render_chunk(out, k, gain);
+        en_held = (uint8_t)(dk_hold && dk_g <= 0.0f);   /* (v2.4.1: the UI saves once it is) */
         if (en_eq_scope)
             eq_scope(out, k);
         {   /* the output's level (v2.3: the autosave waits for silence, not the pad's alone): a peak every 4th

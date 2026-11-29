@@ -377,6 +377,26 @@ int main(void)
     CHECK(peak < 0.01f, "quiet after stopping (%f)", (double)peak);
     CHECK(midi_count > 50u, "MIDI out (%u)", midi_count);
 
+    /* v2.4.1, the hold (SAVE unheard): the output down to silence within 15 ms and held there, whatever plays, until
+     * it is let go; then back. And a piece's duck during it does not let it up */
+    en_play(1);
+    run(3.0f);
+    en_hold(1);
+    run(0.03f);
+    CHECK(en_held, "the hold reached silence in 30 ms");
+    peak = 0.0f;
+    run(0.5f);
+    CHECK(peak == 0.0f, "held: silent (peak %g)", (double)peak);
+    en_duck();
+    peak = 0.0f;
+    run(0.2f);
+    CHECK(peak == 0.0f && en_held, "a duck while held: still silent (peak %g)", (double)peak);
+    en_hold(0);
+    run(0.05f);
+    CHECK(!en_held, "let go");
+    peak = 0.0f;
+    run(1.0f);
+    CHECK(peak > 0.001f, "back after the hold (peak %g)", (double)peak);
     printf(fails ? "amb: %d FAILED\n" : "amb: ok\n", fails);
     return fails != 0;
 }

@@ -32,6 +32,8 @@ int app_expect(const char *what, int *got)
         g = en_slow;
     else if (!strcmp(what, "liveheld"))           /* LIVE's keys held, as the UI keeps them */
         g = lv.n;
+    else if (!strcmp(what, "held"))               /* v2.4.1: the output held at silence (a save under way) */
+        g = en_held;
     else if (!strcmp(what, "scene"))              /* v2.4: what the main band drew last (modules.c SCN_*: 1 a page's own,
                                                    * 3 the record (the Master's and Live's), 4 an EQ, 5 the Mixer, 6 a texture) */
         g = drawn_scene;

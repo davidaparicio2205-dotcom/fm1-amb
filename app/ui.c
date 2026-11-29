@@ -519,6 +519,7 @@ static void set_view(int v)
     ui.touched = -1;
 }
 
+static void save_quietly(void);                 /* v2.4.1 (below the autosave) */
 static void button(int b)
 {
     int v;
@@ -561,12 +562,7 @@ static void button(int b)
         }
         break;
     case B_SAVE:
-        if (project_save() == 0) {
-            ui.dirty = 0;
-            say("SAVED", 0);
-        } else {
-            warn("NOT SAVED", "FLASH ERROR");
-        }
+        save_quietly();                          /* (v2.4.1: the output held at silence first while it sounds) */
         break;
     default: break;
     }
@@ -1265,10 +1261,54 @@ static void leds(void)
  * silences the audio for a moment: never while the garden grows; SAVE saves then). v2.3: quiet is the whole output
  * under -66 dBFS, not the pad alone: the plate's and the bells' tails rang on, and the erase cut them with a pop */
 #define AUTOSAVE_QUIET 4000u
+/* v2.4.1, SAVE unheard: a save erases a sector of the flash, and the audio stops while it does (fm1-base's storage:
+ * the buffer zeroed, the interrupts off). While the music sounds, SAVE first brings the output down to silence
+ * (en_hold: 15 ms), saves once it is there (or 80 ms on, whatever), and lets it back (30 ms) a moment after: a short
+ * dip instead of a cut. The xruns the erase itself costs (the platform counts the render it held up) are counted apart
+ * for the diagnostics (hl_diag.save_xruns): the music's own stay the rest */
+static struct {
+    uint8_t st;                                  /* 0 none, 1 going down, 2 saved: letting the platform catch up */
+    uint32_t t, x0;
+} qs;
+static void save_done(int rc)
+{
+    if (rc == 0) {
+        ui.dirty = 0;
+        say("SAVED", 0);
+    } else {
+        warn("NOT SAVED", "FLASH ERROR");
+    }
+}
+static void save_quietly(void)
+{
+    if (qs.st)
+        return;                                  /* (one at a time) */
+    if (!en_playing && en_out_level <= 0.0005f) {   /* at rest and quiet: as before */
+        save_done(project_save());
+        return;
+    }
+    qs.st = 1;
+    qs.t = plat_ms();
+    en_hold(1);
+}
+static void save_tick(void)
+{
+    const uint32_t now = plat_ms();
+    if (qs.st == 1 && (en_held || now - qs.t > 80u)) {
+        qs.x0 = plat_xruns();
+        save_done(project_save());
+        qs.st = 2;
+        qs.t = plat_ms();
+    } else if (qs.st == 2 && now - qs.t >= 20u) {
+        hl_diag.save_xruns += plat_xruns() - qs.x0;
+        en_hold(0);
+        qs.st = 0;
+    }
+}
 static void autosave(void)
 {
     uint32_t now = plat_ms();
-    if (!ui.dirty || en_playing || ui.btn || ui.keys || now - ui.act_t < AUTOSAVE_QUIET || en_pad_level > 0.01f ||
+    if (qs.st || !ui.dirty || en_playing || ui.btn || ui.keys || now - ui.act_t < AUTOSAVE_QUIET || en_pad_level > 0.01f ||
         en_out_level > 0.0005f)
         return;
     if (project_save() == 0) {
@@ -1440,7 +1480,10 @@ static void sp_page(int all)
         sp_cat("%, average ");
         sp_int(hl_diag.cpu_n ? hl_diag.cpu_sum / hl_diag.cpu_n : 0u);
         sp_cat("%, xruns ");
-        sp_int(plat_xruns());
+        sp_int(plat_xruns() - hl_diag.save_xruns);   /* (v2.4.1: the music's; a save's apart) */
+        sp_cat(" and ");
+        sp_int(hl_diag.save_xruns);
+        sp_cat(" saving");
         sp_cat(", guard ");
         sp_int(en_guard);
         sp_cat(" at most ");                     /* (v2.4) its highest since the start */
@@ -1791,6 +1834,7 @@ void ui_init(void)
 void ui_frame(void)
 {
     input();
+    save_tick();
     autosave();
     vis_tick();
     palette_now();

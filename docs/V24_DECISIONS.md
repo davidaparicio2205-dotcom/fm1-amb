@@ -147,3 +147,16 @@ the sound least and carries the least risk.
 23. **Guard on the device.** At the 8 pieces' defaults, 0, and 0 at most. Only the worst case (everything at its
     costliest, Slow over the keys) lifts it, to 3 at most in Glitch Garden and Fragments. Its steps there are Air
     and the tamer, Crush's rate, the piano's partials and the drum EQ's sends, never the cuts.
+
+## v2.4.1: SAVE unheard (its own PR, asked after v2.4)
+
+24. **SAVE while the music sounds** brings the output down to silence first (`en_hold`: 15 ms, the same fade the piece
+    changes use), saves once it is there (or after 80 ms at most), and lets it back in 30 ms, 20 ms after the save
+    returns. The flash erase still stops the audio (fm1-base: the buffer zeroed, the interrupts off), but now inside a
+    silence of the app's own: a short dip instead of a cut. At rest and quiet it saves at once, as before; SAVE held is
+    still the recipe; the autosave waits while a save is under way.
+25. **The xruns:** the platform still counts the render the erase held up. fm1-base is upstream (Charles Vestal's
+    submodule), so HALF-LIGHT can't stop that count. The diagnostics build counts a save's xruns apart
+    (`hl_diag.save_xruns`, and Setup's foot says "xruns N and M saving"), so the music's own count stays honest: 0.
+26. **Tests:** `amb_test` (held at silence within 30 ms, a piece's duck under it doesn't let it up, back after), the
+    scenario `savequiet.amb` (held, saved, kept over a restart, twice in a row, SAVE held still the recipe).

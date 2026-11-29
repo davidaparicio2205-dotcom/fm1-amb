@@ -1,0 +1,33 @@
+# v2.4.1, SAVE unheard: while the garden grows, SAVE brings the output down to silence (15 ms), saves once it is there,
+# and lets it back a moment after; the project is saved (store_writes up by one) and kept over a restart. At rest and
+# quiet it saves at once, as before. SAVE held is still the recipe
+wait 3000
+expect playing 1
+spin K2 3
+expect dirty 1
+tap SAVE
+wait 20
+expect held 1
+wait 300
+expect held 0
+expect dirty 0
+expect store_writes 1
+reboot
+wait 500
+expect par5 23
+# twice in a row: one save each, never stuck held
+spin K2 1
+tap SAVE
+wait 300
+spin K2 1
+tap SAVE
+wait 300
+expect held 0
+expect dirty 0
+# SAVE held: the recipe, as before
+press SAVE
+wait 2000
+release SAVE
+wait 300
+expect held 0
+expect par5 20

@@ -19,7 +19,7 @@ def read(path):
     at = data.find(b"HLDIAG01")
     if at < 0:
         return {"error": "no HLDIAG01 in the dump"}
-    n = 6 + 2 * len(PARTS) + 10
+    n = 6 + 2 * len(PARTS) + 11
     v = struct.unpack_from("<%dI" % n, data, at + 8)
     d = {"cpu_now": v[0], "cpu_max": v[1], "xruns": v[2], "fps": v[3], "fps_min": v[4], "view": v[5]}
     d["part_max_us"] = {p: round(v[6 + i] / 24.0, 1) for i, p in enumerate(PARTS)}
@@ -29,6 +29,7 @@ def read(path):
     d["guard"], d["guard_max"] = v[k + 3], v[k + 4]
     d["cpu_avg"] = round(v[k + 5] / v[k + 6], 1) if v[k + 6] else None
     d["cuts"], d["cut_why"], d["cut_set"] = v[k + 7], v[k + 8], v[k + 9]   # (v2.4) the era's cuts begun, why none now
+    d["save_xruns"] = v[k + 10]                  # (v2.4.1) a save's flash erase's, within xruns
     return d
 
 
