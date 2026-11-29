@@ -413,6 +413,7 @@ volatile float en_loop_glow[EN_NLOOP];
 volatile uint8_t en_drum_pos[EN_NDRUM];
 volatile uint32_t en_drum_pat[EN_NDRUM];
 volatile float en_drum_glow[EN_NDRUM];
+volatile float en_snare_glow;
 volatile uint32_t en_bars;
 volatile float en_arc;
 volatile uint8_t en_pulse_rest;
@@ -1124,6 +1125,8 @@ static void drum_fire(int d, float vel)
         break;
     }
     en_drum_glow[d] = 1.0f;
+    if (d == 2 && drum[2].snare)
+        en_snare_glow = 1.0f;                    /* (v2.3: the Visuals tell the snare from the open hat) */
     midi(0x99, v->note, (uint32_t)(vel * 100.0f));
     midi(0x89, v->note, 0);
 }
@@ -3656,6 +3659,7 @@ static void control(uint32_t n)                 /* once a chunk: the slow things
         en_loop_glow[i] *= 0.985f;
     for (i = 0; i < EN_NDRUM; i++)
         en_drum_glow[i] *= 0.95f;
+    en_snare_glow *= 0.95f;
     {   /* the mixer's meters: each layer's loudest voice, as it will be heard (its level squared, as the mix) */
         float b = 0.0f, d = 0.0f;
         for (i = 0; i < NBELL; i++)

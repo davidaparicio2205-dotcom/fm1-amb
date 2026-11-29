@@ -82,6 +82,7 @@ static const char *const KNOB_LABEL[NPAGES][4] = {
 };
 
 #include "era_palette.h"                 /* the screen's colours: the four eras' (and the morph between them) */
+static void vis_scene(int d);            /* (geom.c) v2.3: ALGORITHM on the Visuals page, the next or the last scene */
 
 static struct {
     uint8_t view;
@@ -672,7 +673,10 @@ static void input(void)
         ui.turn_t = plat_ms();
     }
     if ((e = plat_enc(EN_ALGO)) != 0) {
-        set_mode(proj.par[P_MODE] + (e > 0 ? 1 : -1));
+        if (ui.view == V_VIS)                    /* v2.3: on Visuals, ALGORITHM changes the scene; the mode stays */
+            vis_scene(e > 0 ? 1 : -1);
+        else
+            set_mode(proj.par[P_MODE] + (e > 0 ? 1 : -1));
         ui.turn_t = plat_ms();
     }
     if ((e = plat_enc(EN_PRESET)) != 0) {
@@ -1033,7 +1037,7 @@ static int help_lines(int b, const char *l[HELP_LINES])
         case V_LIVE: L("LIVE: THE KEYS PLAY IT, HELD"); L("WHITE: REPEAT; SLOW + ANY KEY"); L("BLACK: VARIATIONS"); L("AGAIN: THE SPACE"); break;
         case V_EQ: L("THE EQ, FOR THE ROOM"); L("HOME + KNOB: FREQUENCY"); L("HOME + EDIT: FLAT"); L("AGAIN: THE GARDEN"); break;
         case V_DEQ: L("DRUM EQ, THE PULSE'S OWN"); L("HOME + KNOB: FREQUENCY"); L("HOME + EDIT: FLAT"); L("AGAIN: THE PULSE"); break;
-        case V_VIS: L("VISUALS"); L("SPEED, COMPLEXITY,"); L(" ZOOM, REACTIVITY"); L("AGAIN: SETUP"); break;
+        case V_VIS: L("VISUALS: SPEED, COMPLEXITY,"); L(" ZOOM, REACTIVITY"); L("ALGORITHM: THE SCENE"); L("AGAIN: SETUP"); break;
         default: break;
         }
         return n;

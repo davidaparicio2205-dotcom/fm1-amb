@@ -1,0 +1,67 @@
+# v2.3, the Visuals page: ALGORITHM changes the scene there (the mode is left alone; elsewhere it is the mode again);
+# the 3D scenes; PLAY to rest fades the page to near black with small sparks, PLAY again grows it back. Captures for
+# the report
+wait 2000
+expect par20 5
+tap GLO
+tap GLO
+expect view 16
+wait 800
+shot vis_start.png
+turn ALGO 1
+wait 300
+expect par20 5
+turn ALGO -1
+expect par20 5
+turn ALGO 1
+wait 1200
+shot vis_scene01.png
+turn ALGO 1
+wait 1200
+shot vis_scene02.png
+turn ALGO 1
+wait 1200
+shot vis_scene03.png
+turn ALGO 1
+wait 1200
+shot vis_scene04.png
+turn ALGO 1
+wait 1200
+shot vis_scene05.png
+turn ALGO 1
+wait 1200
+shot vis_scene06.png
+turn ALGO 1
+wait 1200
+shot vis_scene07.png
+turn ALGO 1
+wait 1200
+shot vis_scene08.png
+turn ALGO 1
+wait 1200
+shot vis_scene09.png
+turn ALGO 1
+wait 1200
+shot vis_scene10.png
+turn ALGO 1
+wait 1200
+shot vis_scene11.png
+turn ALGO 1
+wait 1200
+shot vis_scene12.png
+turn ALGO 1
+wait 1200
+shot vis_scene13.png
+expect par20 5
+# resting: the page fades with the sound
+tap PLAY
+expect playing 0
+wait 4000
+shot vis_rest.png
+tap PLAY
+wait 1500
+shot vis_back.png
+# elsewhere ALGORITHM is the mode again
+tap HOME
+turn ALGO 1
+expect par20 6

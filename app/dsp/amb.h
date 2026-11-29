@@ -136,6 +136,7 @@ extern volatile float en_loop_glow[EN_NLOOP];  /* 0..1: a bell just rang from th
 extern volatile uint8_t en_drum_pos[EN_NDRUM];
 extern volatile uint32_t en_drum_pat[EN_NDRUM];/* bit i: a hit on step i */
 extern volatile float en_drum_glow[EN_NDRUM];
+extern volatile float en_snare_glow;           /* v2.3: 1 at a snare's hit (drum 2's glow is the open hat's too) */
 extern volatile uint32_t en_bars;              /* sixteenths played since start (for tests) */
 extern volatile float en_arc;                  /* the arc, -1 sparse .. +1 full (times Motion) */
 extern volatile uint8_t en_pulse_rest;         /* the pulse is sitting a few bars out */
