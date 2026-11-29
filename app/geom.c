@@ -40,7 +40,8 @@ static struct {
 } gv;
 static int32_t gs_y0, gs_y1;                     /* the strip being drawn: global rows y0 .. y1 - 1 */
 static float gx_c, gx_s, gx_k;                   /* the camera: cos, sin (with the scale), and the kick's zoom */
-static uint8_t g_glow;                           /* Long Glow: each line with its halo */
+static uint8_t g_glow;                           /* Long Glow: the main colour's lines with a halo */
+static uint8_t g_halo;                           /* this line has it (g_stroke sets it) */
 
 static uint32_t grand(uint32_t *r)               /* the figure's own generator: the same lines in both strips */
 {
@@ -85,10 +86,9 @@ static void g_line(float ax, float ay, float bx, float by, uint16_t c)
     for (n = 0; n < 512; n++) {
         if ((uint32_t)x0 < 240u && y0 >= gs_y0 && y0 < gs_y1) {
             cv_px[(uint32_t)(y0 - gs_y0) * 240u + (uint32_t)x0] = sc;
-            if (g_glow) {                        /* the halo: light added above and below */
-                px_add(x0, y0 - 1, (int)(c >> 11) << 2, (int)((c >> 5) & 63u) << 1, (int)(c & 31u) << 2);
-                px_add(x0, y0 + 1, (int)(c >> 11) << 2, (int)((c >> 5) & 63u) << 1, (int)(c & 31u) << 2);
-            }
+            if (g_halo)                          /* the halo: light added above, below, in turn (half the cost) */
+                px_add(x0, y0 + ((n & 1) ? 1 : -1), (int)(c >> 11) << 3, (int)((c >> 5) & 63u) << 2,
+                       (int)(c & 31u) << 3);
         }
         if (x0 == x1 && y0 == y1)
             break;
@@ -117,7 +117,9 @@ static uint8_t g_bold;                           /* the flat style: the main col
 static uint16_t gcol[3];                         /* the lines' colours: the main, a second, the faint */
 static void g_stroke(float x0, float y0, float x1, float y1, uint16_t c)
 {
+    g_halo = (uint8_t)(g_glow && c == gcol[0]);
     g_line(x0, y0, x1, y1, c);
+    g_halo = 0;
     if (g_bold && c == gcol[0]) {                /* the second pixel across the line's run */
         if (fm_fabsf(x1 - x0) > fm_fabsf(y1 - y0))
             g_line(x0, y0 + 1.0f, x1, y1 + 1.0f, c);
