@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 # Copyright (C) 2026 David (davidaparicio2205-dotcom)
 # Every piece through the offline render harness (tests/host/render.c, the firmware's own engine): the mix, then the
-# pulse and the bass alone; the metrics as JSON and a table (tools/metrics.py), the targets checked.
+# pulse, the bass and the pad alone; the metrics as JSON and a table (tools/metrics.py), the targets checked.
 #   tools/render_all.sh SECONDS OUTDIR [--no-wav]
 # --no-wav: the long stability runs (no audio kept, the layers alone skipped: faults and the output stage only).
 set -eu
@@ -23,6 +23,7 @@ for p in 0 1 2 3 4 5 6 7; do
         "$OUT/render" $p "$SECS" --solo pulse --cuts-off --json "$OUT/piece$p-pulse.json" >/dev/null   # the groove itself:
         # its bars alike without the era's cuts, which have their own check (on the grid, the same steps each bar)
         "$OUT/render" $p "$SECS" --solo bass --json "$OUT/piece$p-bass.json" >/dev/null
+        "$OUT/render" $p "$SECS" --solo pad --cuts-off --json "$OUT/piece$p-pad.json" >/dev/null   # v2.3: its flares
     else
         "$OUT/render" $p "$SECS" --json "$OUT/piece$p.json" >/dev/null
     fi

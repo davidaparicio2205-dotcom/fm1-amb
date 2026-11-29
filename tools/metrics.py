@@ -22,6 +22,8 @@ BAR_SIM_MIN = 0.98              # the pulse's bars alike (cosine of their sixtee
 BASS_ATTACK_MIN_S = 0.30        # "slow": every rise of the bass's envelope takes at least this, 10..90 %
 BASS_SUSTAIN_MIN = 0.70         # 2 s after its peak, the bass keeps at least this much of it (a drone, not a pluck)
 LOW_BAND_MIN_DB = -12.0         # energy in 45..250 Hz, of the whole: there for small speakers
+PAD_HF_MAX_DB = -16.0           # v2.3: the pad alone, the share of 2..6 kHz in its brightest moment (186 ms frames)
+PAD_HF_P99_DB = -20.8           # and in its brightest 1 % (v2.2's pads: -15.7 and -20.3 at worst)
 
 
 def load(d, name):
@@ -56,6 +58,12 @@ def main():
             full = load(d, f"piece{p}-full.json")
             pulse = load(d, f"piece{p}-pulse.json")
             bass = load(d, f"piece{p}-bass.json")
+            pad = load(d, f"piece{p}-pad.json")
+            if pad and (pad["hf_share_max_db"] > PAD_HF_MAX_DB or pad["hf_share_p99_db"] > PAD_HF_P99_DB):
+                fails.append(f"{n}: the pad's 2..6 kHz flare to {pad['hf_share_max_db']:.1f} dB of it (1 %: "
+                             f"{pad['hf_share_p99_db']:.1f}), past {PAD_HF_MAX_DB} ({PAD_HF_P99_DB})")
+            if pad:
+                row["Pad 2-6k max"] = f"{pad['hf_share_max_db']:.1f}"
             if m["harsh_peaks"] > HARSH_MAX:
                 fails.append(f"{n}: {m['harsh_peaks']} harsh peaks in 2..6 kHz (loudest {m['tonal_peak_hz']:.0f} Hz,"
                              f" {m['tonal_peak_prom_db']:.1f} dB over its neighbours, {m['tonal_peak_rel_db']:.1f} dB"

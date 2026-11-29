@@ -102,6 +102,8 @@ static double spec[NFFT / 2 + 1], win[NFFT];
 static double fre[NFFT], fim[NFFT];
 static float ring[NFFT];
 static int nring, nspec;
+static double hf[4096];                          /* v2.3: each FFT frame's share of 2..6 kHz, dB */
+static int nhf;
 static double *blocks;                           /* 100 ms mean squares (K-weighted, both channels summed) */
 static int nblocks;
 static float *envl;                              /* 10 ms RMS of the mono sum, for the layer measures */
@@ -345,6 +347,16 @@ int main(int argc, char **argv)
                 for (k = 0; k < NFFT; k++)
                     fre[k] = ring[k] * win[k], fim[k] = 0.0;
                 fft(fre, fim, NFFT);
+                {   /* v2.3: this frame's share of 2..6 kHz (of 100 Hz..6 kHz), for the pad's flares */
+                    double hb = 0.0, ht = 0.0;
+                    for (k = (int)(100.0 * NFFT / SR); k <= (int)(6000.0 * NFFT / SR); k++) {
+                        double e = fre[k] * fre[k] + fim[k] * fim[k];
+                        ht += e;
+                        hb += k >= (int)(2000.0 * NFFT / SR) ? e : 0.0;
+                    }
+                    if (nhf < 4096 && ht > 1e-12)
+                        hf[nhf++] = 10.0 * log10(hb / ht + 1e-30);
+                }
                 for (k = 0; k <= NFFT / 2; k++)
                     spec[k] += fre[k] * fre[k] + fim[k] * fim[k];
                 nspec++;
@@ -523,6 +535,14 @@ int main(int argc, char **argv)
     {
         double rt = (double)(c1 - c0) / CLOCKS_PER_SEC, et = eng / CLOCKS_PER_SEC;
         char out[4096], cts[512];
+        double hfq[3] = {-99.0, -99.0, -99.0};
+        if (nhf > 0) {   /* (the first 5 s left out: the pad's first breaths) */
+            int s0 = nhf > 40 ? (int)(5.0 * SR / NFFT) : 0;
+            qsort(hf + s0, (size_t)(nhf - s0), sizeof hf[0], cmpd);
+            hfq[0] = hf[s0 + (nhf - s0) / 2];
+            hfq[1] = hf[s0 + (int)(0.99 * (nhf - s0 - 1))];
+            hfq[2] = hf[nhf - 1];
+        }
         int cn = 0;
         cts[0] = 0;
         for (i = 0; i < nct; i++)
@@ -539,6 +559,7 @@ int main(int argc, char **argv)
             " \"bass_rises\": %d,\n"
             " \"bar_similarity\": %.4f, \"bars\": %d,\n"
             " \"cuts\": %u, \"cuts_off_grid\": %u, \"cuts_bar_repeat\": %.3f, \"cuts_set\": %d, \"guard_max\": %u,\n"
+            " \"hf_share_med_db\": %.1f, \"hf_share_p99_db\": %.1f, \"hf_share_max_db\": %.1f,\n"
             " \"clicks\": %ld, \"clicks_watch\": %ld, \"watch_step_max\": %.4f, \"tstop_jumps\": %u, \"rep_starts\": %u,\n"
             " \"click_at_s\": [%s],\n"
             " \"engine_cpu_pct_host\": %.3f, \"wall_s\": %.2f}\n",
@@ -548,7 +569,7 @@ int main(int argc, char **argv)
             (double)en_host.sat / (double)(2 * done), en_host.nonfinite, en_host.denorm, cen,
             band_db(20, 45, tot), band_db(45, 250, tot), band_db(250, 2000, tot), band_db(2000, 6000, tot),
             band_db(6000, 16000, tot), fin(harsh_db), fin(harsh_rel), harsh_f, harsh_n, fin(kick_f), att_min, att_med, fin(sus_med),
-            rises, fin(bar_sim), nbars, en_host.cuts, en_host.cuts_off_grid, cut_rep, par[P_CUTS], en_host.guard_max, clicks, wclicks, wstep, en_host.tstop_jumps, en_host.rep_starts,
+            rises, fin(bar_sim), nbars, en_host.cuts, en_host.cuts_off_grid, cut_rep, par[P_CUTS], en_host.guard_max, hfq[0], hfq[1], hfq[2], clicks, wclicks, wstep, en_host.tstop_jumps, en_host.rep_starts,
             cts, 100.0 * et / secs, rt);
         fwrite(out, 1, (size_t)n, stdout);
         if (json && (jf = fopen(json, "w")) != 0) {

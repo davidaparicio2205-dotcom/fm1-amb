@@ -700,6 +700,7 @@ static float ch_buf[2][CH_N];
 static float chorus, phaser, room;
 static int32_t gate_hold;                        /* samples the room's gate stays open */
 static void room_init(void);
+static void tame_init(void);
 static float rev_in_gain = 1.0f;                /* falls to 0 while frozen */
 
 /* -------------------------------------------------------------- harmony --- */
@@ -1494,6 +1495,7 @@ void en_init(void)
         sint[i] = fm_sinf((float)i * (FM_TWO_PI / (float)SN));
     plate_init();
     room_init();
+    tame_init();
     for (i = 0; i < CH_N; i++)
         ch_buf[0][i] = ch_buf[1][i] = 0.0f;
     for (i = 0; i < TAPE_N; i++)
@@ -1713,6 +1715,35 @@ static int ch_w;
 static float ch_lfo, ch_dir = 1.0f;
 static float ph_z[2][4], ph_fb[2], ph_lfo;
 
+/* v2.3, the pad's resonances tamed, only where they flare (the player: "some of the pad's frequencies shoot up and
+ * hurt a little"). In the renders the pad's 2..6 kHz rise now and then 8 to 16 dB over their own median for a second or
+ * two (Glass Choir's and Static Folk's formants, Glitch Garden's strings), with the rest of the pad where it was.
+ * The measure: the pad (both sides summed) through a 4th-order high-pass at 2 kHz, its power a chunk at a time (rising
+ * in 5 ms, falling in 60 ms), against its own average over 30 s and against the whole pad's power. While it stands
+ * more than TAME_OVER dB above its average, or above TAME_CEIL of the pad (-24 dB: only Glass Choir's and Glitch
+ * Garden's pads pass it, a tenth of the time), the band is held at that line, never taken down more than 6 dB, by
+ * subtracting part of a band-pass at 2.6 kHz (Q 0.6) from each side. Below, nothing changes; nor for a band too quiet
+ * to hear (under -40 dB of the pad). HL_V22: the null test's switch, v2.3's chosen changes to the
+ * sound off (this, and the drums' weight) */
+#ifndef HL_V22
+#define HL_V22 0
+#endif
+#ifndef TAME_OVER
+#define TAME_OVER 3.0f                           /* dB over the band's own 30 s */
+#endif
+#define TAME_CEIL 0.004f                         /* and the band's share of the pad's power: -24 dB */
+static float tm_a1, tm_a2, tm_a3, tm_h1, tm_h2, tm_h3, tm_z[2][2], tm_d[2][2], tm_eb, tm_et, tm_avg, tm_k;
+static void tame_init(void)
+{
+    float g = fm_tanf(FM_PI * 2600.0f / EN_SR), k = 1.0f / 0.6f;
+    tm_a1 = 1.0f / (1.0f + g * (g + k));
+    tm_a2 = g * tm_a1;
+    tm_a3 = g * tm_a2;
+    g = fm_tanf(FM_PI * 2000.0f / EN_SR), k = 1.41421f;
+    tm_h1 = 1.0f / (1.0f + g * (g + k));
+    tm_h2 = g * tm_h1;
+    tm_h3 = g * tm_h2;
+}
 static void pad_bus(uint32_t n)
 {
     const float fc = par[P_PCUT] ? fm_clampf(700.0f * fm_exp2f(bright * 0.03f + 0.6f * arcm + (float)par[P_PCUT] * 0.04f),
@@ -1722,6 +1753,20 @@ static void pad_bus(uint32_t n)
     float pa = 0.0f, pmix = phaser * 0.5f, cmix = chorus * 0.75f, wow = 0.0f;
     uint32_t j;
     const int pcut = pad_cut_g != 1.0f || pad_cut_t != 1.0f;
+    float tk = tm_k, tk_d = 0.0f, tm_sb = 0.0f, tm_st = 0.0f;
+    if (!HL_V22) {   /* the band's share, from the chunk before: the next amount, reached across this chunk */
+        const float share = tm_eb / (tm_et + 1e-12f);
+        float kt = 0.0f;
+        if (share > 1e-4f && tm_avg > 0.0f) {
+            const float over = fm_maxf(3.0103f * fm_log2f(tm_eb / tm_avg) - TAME_OVER,    /* (dB of power) */
+                                       3.0103f * fm_log2f(share * (1.0f / TAME_CEIL)));
+            if (over > 0.0f)
+                kt = 1.0f - fm_db2lin(-fm_minf(over, 6.0f));   /* held at the line */
+        }
+        tm_avg += (tm_eb - tm_avg) * fm_minf((float)n / (30.0f * EN_SR), 1.0f);
+        tk_d = (kt - tm_k) / (float)(n ? n : 1u);
+        tm_k = kt;
+    }
     if (par[P_CUTS] > 0 && par[P_CUTSTYLE] == 0)     /* After Dark's wow: the chorus's delay swayed, up to 1.2 ms */
         wow = 1.2f * (float)par[P_CUTS] * 0.01f * (EN_SR / 1000.0f) * sine(cut_wow);
     if (phaser > 0.0f) {                         /* the sweep, once a chunk (a chunk is at most 5.8 ms) */
@@ -1785,6 +1830,26 @@ static void pad_bus(uint32_t n)
             l *= pad_cut_g;
             r *= pad_cut_g;
         }
+        if (!HL_V22) {                           /* the resonances tamed: the band out, by tm_k (gliding) */
+            float x[2] = {l, r};
+            float m = l + r, d = m;
+            for (s = 0; s < 2; s++) {            /* the measure: two high-passes in a row, on the sum */
+                float *z = tm_d[s], v3 = d - z[1], v1 = tm_h1 * z[0] + tm_h2 * v3, v2 = z[1] + tm_h2 * z[0] + tm_h3 * v3;
+                z[0] = 2.0f * v1 - z[0];
+                z[1] = 2.0f * v2 - z[1];
+                d = d - 1.41421f * v1 - v2;
+            }
+            tm_sb += d * d;
+            tm_st += m * m;
+            for (s = 0; s < 2; s++) {
+                float *z = tm_z[s], v3 = x[s] - z[1], v1 = tm_a1 * z[0] + tm_a2 * v3, v2 = z[1] + tm_a2 * z[0] + tm_a3 * v3;
+                z[0] = 2.0f * v1 - z[0];
+                z[1] = 2.0f * v2 - z[1];
+                x[s] -= tk * v1;
+            }
+            tk += tk_d;
+            l = x[0], r = x[1];
+        }
         mixl[j] += l * 0.8f;
         mixr[j] += r * 0.8f;
         rsend[j] += (l + r) * 0.6f;
@@ -1792,6 +1857,20 @@ static void pad_bus(uint32_t n)
     }
     if (pcut && pad_cut_t == 1.0f && pad_cut_g > 0.999f)
         pad_cut_g = 1.0f;
+    if (!HL_V22) {
+        const float mb = tm_sb / (float)(n ? n : 1u), mt = tm_st / (float)(n ? n : 1u);
+        const float ka = fm_minf((float)n / (0.005f * EN_SR), 1.0f), kr = fm_minf((float)n / (0.06f * EN_SR), 1.0f);
+        tm_eb += (mb - tm_eb) * (mb > tm_eb ? ka : kr);
+        tm_et += (mt - tm_et) * (mt > tm_et ? ka : kr);
+        tm_z[0][0] = fm_flush(tm_z[0][0]), tm_z[0][1] = fm_flush(tm_z[0][1]);
+        tm_z[1][0] = fm_flush(tm_z[1][0]), tm_z[1][1] = fm_flush(tm_z[1][1]);
+        tm_d[0][0] = fm_flush(tm_d[0][0]), tm_d[0][1] = fm_flush(tm_d[0][1]);
+        tm_d[1][0] = fm_flush(tm_d[1][0]), tm_d[1][1] = fm_flush(tm_d[1][1]);
+        tm_eb = fm_flush(tm_eb), tm_et = fm_flush(tm_et);
+        if (tm_avg <= 0.0f && tm_eb > 1e-12f)
+            tm_avg = tm_eb;                      /* the first sound: its own average */
+        tm_avg = fm_flush(tm_avg);
+    }
     if (HL_AIR && guard < 1 && par[P_AIR] > 0) {              /* Air: breath noise, 3..9 kHz, as loud as the voices sing */
         static uint32_t an = 0x1234567u;
         static float ah[2], az[2];
