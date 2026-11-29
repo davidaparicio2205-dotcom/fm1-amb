@@ -1785,14 +1785,19 @@ static void drain(void)
 #endif
 /* the guard (v2.1): only against a real risk of an xrun. The device times its render (en_ticks: TIMER4, 24 MHz, the
  * block's real time the budget). When the render's load, smoothed as the platform's (16 blocks), passes 88 %, or one
- * block alone passes 95 %, the least audible of v2's costs is set aside, one at a time (one a block at most): 1 Air,
+ * block alone passes 95 % (v2.3: 80 % and 90 %), the least audible of v2's costs is set aside, one at a time (one a
+ * block at most): 1 Air,
  * 2 Crush's sample hold, 3 new cuts (and the cut buffer's recording), 4 the bass's Grain and Drive (v2.3: 1 also the
- * pad's flares' tamer, 2 also the piano's two upper partials and second string). Under 75 % for 2 s
+ * pad's flares' tamer, 2 also the piano's two upper partials and second string). Under 75 % (v2.3: 70 %) for 2 s
  * the last comes back. What the player is turning (the master, the DJ filter, Wash, LIVE) is never touched, nor the
  * eras' sound; the header shows a small mark while anything is set aside. 0: no guard */
 #ifndef HL_GUARD
 #define HL_GUARD 1
 #endif
+/* v2.3: sooner, from the FM-1's own numbers (its load jumps the moment Slow is pressed over a repeat, with the piano
+ * and both EQs on: 5 xruns at a peak of 96 % with v2.2's 88 % and 95 %) */
+#define GUARD_AVG 0.80f
+#define GUARD_ONE 0.90f
 static uint8_t guard;                            /* how many steps are set aside now (0: none, at most 4) */
 volatile uint8_t en_guard;                       /* (for the screen and the gate) */
 #define BLK 256
@@ -2807,8 +2812,31 @@ static void deq_bus(uint32_t n)                  /* the drum EQ on the drums' bu
     static const float K[3] = {0.0281f, 0.1327f, 0.5098f};   /* as the EQ page's: ~200 Hz, ~1 kHz, ~5 kHz */
     uint32_t j;
     int b;
-    for (j = 0; j < n; j++)
-        bands_sample(deq, deq_mk, &padl[j], &padr[j]);
+    /* (in mid and side: the kick and the snare sit in the middle, only the hats lean, so the side gets the high shelf
+     * alone: five biquads a sample instead of eight, from the FM-1's own load) */
+    for (j = 0; j < n; j++) {
+        float m = 0.5f * (padl[j] + padr[j]), sd = 0.5f * (padl[j] - padr[j]);
+        int b;
+        for (b = 0; b < EQ_N; b++) {
+            const bqc_t *c = &deq[b].c;
+            float *z = deq[b].z[0], y;
+            if (!deq[b].on)
+                continue;
+            y = c->b0 * m + z[0];
+            z[0] = c->b1 * m - c->a1 * y + z[1];
+            z[1] = c->b2 * m - c->a2 * y;
+            m = y;
+        }
+        if (deq[3].on) {
+            const bqc_t *c = &deq[3].c;
+            float *z = deq[3].z[1], y = c->b0 * sd + z[0];
+            z[0] = c->b1 * sd - c->a1 * y + z[1];
+            z[1] = c->b2 * sd - c->a2 * y;
+            sd = y;
+        }
+        padl[j] = m + sd;
+        padr[j] = m - sd;
+    }
     bands_flush(deq);
     if (!en_deq_scope)
         return;
@@ -2933,29 +2961,6 @@ static inline void rb_read(const rbuf_t *r, float at, float *l, float *x)   /* a
     i1 = i0 + 1 < r->n ? i0 + 1 : 0;
     *l = ((float)r->b[2 * i0] + ((float)r->b[2 * i1] - (float)r->b[2 * i0]) * f) * (1.0f / 12000.0f);
     *x = ((float)r->b[2 * i0 + 1] + ((float)r->b[2 * i1 + 1] - (float)r->b[2 * i0 + 1]) * f) * (1.0f / 12000.0f);
-}
-
-static inline float hermite(float a, float b, float c, float d, float f)   /* Catmull-Rom between b and c */
-{
-    return b + 0.5f * f * (c - a + f * (2.0f * a - 5.0f * b + 4.0f * c - d + f * (3.0f * (b - c) + d - a)));
-}
-static inline void rb_read3(const rbuf_t *r, float at, float *l, float *x)   /* the same, a cubic between frames (Slow:
-                                                  * its half rate heard slowed, without the line's kinks) */
-{
-    int i1, i0, i2, i3;
-    float f;
-    if (at < 0.0f)
-        at += (float)r->n;
-    i1 = (int)at;
-    f = at - (float)i1;
-    if (i1 >= r->n || i1 < 0)
-        i1 = 0;
-    i0 = i1 ? i1 - 1 : r->n - 1;
-    i2 = i1 + 1 < r->n ? i1 + 1 : 0;
-    i3 = i2 + 1 < r->n ? i2 + 1 : 0;
-    *l = hermite((float)r->b[2 * i0], (float)r->b[2 * i1], (float)r->b[2 * i2], (float)r->b[2 * i3], f) * (1.0f / 12000.0f);
-    *x = hermite((float)r->b[2 * i0 + 1], (float)r->b[2 * i1 + 1], (float)r->b[2 * i2 + 1], (float)r->b[2 * i3 + 1], f) *
-         (1.0f / 12000.0f);
 }
 
 /* the repeat: armed by Repeat, it waits for the grid (a 1/4 on a beat, a 1/8 on an eighth, ...), records one slice
@@ -3166,13 +3171,13 @@ static inline void slow_sample(float *l, float *r)   /* Slow, the last of LIVE *
 #endif
         }
     }
-    rb_read3(&rb_slow, tstop.rd, &tl, &tr);
+    rb_read(&rb_slow, tstop.rd, &tl, &tr);
     tstop.rd += 0.5f * tstop.spd;
     if (tstop.rd >= (float)rb_slow.n)
         tstop.rd -= (float)rb_slow.n;
     if (tstop.xf) {                              /* the splice: equal power, the old reading out, the new in */
         float nl, nr, a = (float)tstop.xf * (1.0f / (float)SPLICE), go = sine(0.25f * a), gn = sine(0.25f * (1.0f - a));
-        rb_read3(&rb_slow, tstop.rd2, &nl, &nr);
+        rb_read(&rb_slow, tstop.rd2, &nl, &nr);
         tstop.rd2 += 0.5f * tstop.spd;
         if (tstop.rd2 >= (float)rb_slow.n)
             tstop.rd2 -= (float)rb_slow.n;
@@ -3782,10 +3787,10 @@ void en_render(int32_t *out, uint32_t n, uint32_t gain_q12)
             const float now = (float)tot / ((float)frames0 * (24000000.0f / EN_SR));   /* this block's: its real time */
             gl += (now - gl) * 0.0625f;
             since += frames0;
-            if ((gl > 0.88f || now > 0.95f) && guard < 4 && since >= BLK) {
+            if ((gl > GUARD_AVG || now > GUARD_ONE) && guard < 4 && since >= BLK) {
                 guard++;
                 since = 0;
-            } else if (gl < 0.75f && guard > 0 && since > (uint32_t)(2.0f * EN_SR)) {
+            } else if (gl < 0.70f && guard > 0 && since > (uint32_t)(2.0f * EN_SR)) {
                 guard--;
                 since = 0;
             }
