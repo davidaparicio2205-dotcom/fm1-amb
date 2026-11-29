@@ -32,6 +32,10 @@ run eq sh -c "$CC -O2 -ffp-contract=off -std=c99 -DEN_HOST -Iapp/dsp -Ibase/incl
     tests/host/render.c app/dsp/amb.c -lm && sh tests/host/eq_test.sh $OUT/render"
 run tapestop sh -c "$CC -O2 -ffp-contract=off -std=c99 -DEN_HOST -Iapp/dsp -Ibase/include -o $OUT/render \
     tests/host/render.c app/dsp/amb.c -lm && python3 tests/host/tapestop_test.py $OUT/render"
+run slow sh -c "$CC -O2 -ffp-contract=off -std=c99 -DEN_HOST -Iapp/dsp -Ibase/include -o $OUT/render \
+    tests/host/render.c app/dsp/amb.c -lm && python3 tests/host/slow_test.py $OUT/render"
+run transitions sh -c "$CC -O2 -ffp-contract=off -std=c99 -DEN_HOST -Iapp/dsp -Ibase/include -o $OUT/render \
+    tests/host/render.c app/dsp/amb.c -lm && python3 tests/host/transitions_test.py $OUT/render"
 if [ -f $B/halflight.fwsc ]; then
     run ota-entry sh -c "$CC -w -o $OUT/ota_test base/tests/ota_test.c && $OUT/ota_test $B/halflight.fwsc"
     run update-loader sh -c "head -c 100000 $B/halflight.bin > $OUT/old_app.bin && \

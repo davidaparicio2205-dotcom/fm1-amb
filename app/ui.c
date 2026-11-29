@@ -440,6 +440,7 @@ static void set_mode(int m)
 
 static void set_piece(int i)                    /* the piece playing kept as it is; piece i as it was left */
 {
+    en_duck();                                   /* (v2.3: all its settings at once, without a click) */
     live_neutral();
     project_piece(i);
     project_apply();
@@ -634,6 +635,7 @@ static void input(void)
         ui.reset_done = 1;                     /* held: the piece back to its recipe (not saved) */
         ui.btn_used |= 1u << B_SAVE;
         ui.help = 0;
+        en_duck();
         project_piece_reset();
         live_neutral();
         project_apply();
@@ -1186,12 +1188,14 @@ static void leds(void)
 }
 
 /* AUTOSAVE: a few seconds after a change, while resting and quiet, nothing touched (a flash erase
- * silences the audio for a moment: never while the garden grows; SAVE saves then) */
+ * silences the audio for a moment: never while the garden grows; SAVE saves then). v2.3: quiet is the whole output
+ * under -66 dBFS, not the pad alone: the plate's and the bells' tails rang on, and the erase cut them with a pop */
 #define AUTOSAVE_QUIET 4000u
 static void autosave(void)
 {
     uint32_t now = plat_ms();
-    if (!ui.dirty || en_playing || ui.btn || ui.keys || now - ui.act_t < AUTOSAVE_QUIET || en_pad_level > 0.01f)
+    if (!ui.dirty || en_playing || ui.btn || ui.keys || now - ui.act_t < AUTOSAVE_QUIET || en_pad_level > 0.01f ||
+        en_out_level > 0.0005f)
         return;
     if (project_save() == 0) {
         ui.dirty = 0;

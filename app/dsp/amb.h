@@ -87,12 +87,19 @@ void en_freeze(int on);
 void en_seed(uint32_t s);                      /* stir some entropy into the generators */
 void en_panic(void);                           /* everything quiet, now */
 void en_regrow(void);                          /* a new piece: fresh loops, the home chord */
+void en_duck(void);                            /* v2.3: the output down (15 ms) before the commands after it, then up
+                                                * (30 ms): a piece's change, all its settings at once, without a click */
 /* LIVE on the keyboard (v2.1): what the key held now plays, momentarily; EN_LK_NONE lets go (back to the live sound on
  * the grid). And LIVE's two continuous amounts, 0..100: the repeat's mix (100: the repeat alone) and its decay (each
  * pass quieter). None of it is kept. */
 enum { EN_LK_NONE = -1, EN_LK_REP4, EN_LK_REP8, EN_LK_REP16, EN_LK_REP32, EN_LK_REP8T, EN_LK_STOP, EN_LK_STOPF,
        EN_LK_REV, EN_LK_PITCH, EN_LK_DRUMS, EN_LK_CRUSH, EN_LK_GATE, EN_LK_N };
 void en_live_key(int act);
+/* v2.3: the key held (EN_LK_NONE: none; never Slow's) and Slow's keys at once (0 none, 1 Slow, 2 Slow fast): Slow plays
+ * over the rest. en_live_key(EN_LK_STOP or EN_LK_STOPF) is Slow alone, as in v2.1 */
+void en_live_keys(int act, int slow);
+extern volatile uint8_t en_slow;               /* Slow's key held: 0, 1, 2 fast */
+extern volatile float en_rep_ph;               /* where in its slice the repeat plays, 0..1 (0: none) */
 enum { EN_LA_MIX, EN_LA_DECAY };
 void en_live_amt(int which, int v);
 extern volatile int8_t en_live_act;             /* the action playing now (EN_LK_NONE: none) */
@@ -128,6 +135,7 @@ extern volatile float en_meter[4];             /* the layers' levels now (pad, b
 extern volatile uint8_t en_rep_slice, en_rep_n;/* LIVE's repeat: the slice playing (0..n-1) of n, 0 n: none */
 extern volatile float en_tape_speed;           /* LIVE's tape stop: 1 running .. 0 stopped */
 extern volatile uint8_t en_guard;
+extern volatile float en_out_level;           /* v2.3: the output's peak now, held (0..1 of full scale) */
 extern volatile uint8_t en_cut_n;              /* the era's cuts begun so far (wrapping): the Visuals' glitches */
 /* v2.2, the general EQ (global, the player's): band 0 low shelf, 1 and 2 peaks, 3 high shelf; gain in half dB
  * (-24..24), frequency in Hz. Flat (all 0) is bit for bit the sound without it */
@@ -171,6 +179,7 @@ typedef struct {
     uint32_t frames, cuts, cuts_off_grid, nbars;
     float fake_load;                             /* > 0: the guard sees this load (of a block) instead of timing it */
     uint32_t guard_max;                          /* the guard's most steps set aside */
+    uint32_t tstop_jumps, rep_starts;            /* v2.3: Slow's reading jumped (a re-catch); LIVE's repeats begun */
     uint32_t bar_cuts[1024];
 } en_host_stats_t;
 extern en_host_stats_t en_host;

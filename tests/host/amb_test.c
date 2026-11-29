@@ -337,13 +337,28 @@ int main(void)
                 en_live_amt(EN_LA_DECAY, k * 9);
                 en_live_key(k);
                 run(2.5f);
-                CHECK(en_live_act == k, "live key %d not playing", k);
+                if (k == EN_LK_STOP || k == EN_LK_STOPF)   /* (v2.3: Slow's keys are held apart, en_slow) */
+                    CHECK(en_slow == (k == EN_LK_STOPF ? 2 : 1) && en_live_act == EN_LK_NONE, "Slow key %d not playing",
+                          k);
+                else
+                    CHECK(en_live_act == k, "live key %d not playing", k);
                 en_live_key(k == 3 ? 7 : EN_LK_NONE);   /* (once, one key straight to another) */
                 run(1.0f);
                 en_live_key(EN_LK_NONE);
                 run(0.5f);
             }
-            CHECK(en_live_act == EN_LK_NONE, "live keys not let go");
+            for (k = 0; k < EN_LK_N; k++) {      /* v2.3: Slow held over every other key, then all let go */
+                if (k == EN_LK_STOP || k == EN_LK_STOPF)
+                    continue;
+                en_live_keys(k, 1 + (k & 1));
+                run(2.0f);
+                CHECK(en_live_act == k && en_slow == 1 + (k & 1), "Slow over key %d: not both playing", k);
+                en_live_keys(k, 0);
+                run(0.5f);
+                en_live_keys(EN_LK_NONE, 0);
+                run(0.5f);
+            }
+            CHECK(en_live_act == EN_LK_NONE && !en_slow, "live keys not let go");
             CHECK(!bad && !en_host.nonfinite, "v2 extremes, piece %d: not finite", pc);
             CHECK(!en_host.denorm, "v2 extremes, piece %d: %u denormals", pc, en_host.denorm);
             CHECK(en_host.sat < 44100u / 10u, "v2 extremes, piece %d: the limiter past its knee %u samples", pc,

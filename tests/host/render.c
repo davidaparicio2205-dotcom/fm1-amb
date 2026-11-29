@@ -10,6 +10,13 @@
  *          [--set P=V ...] [--at T:P=V ...] [--cuts-off] [--fake-load L]   (parameter P, amb.h's P_*, at V; --at: from T seconds on;
  *          --at T:key=A: LIVE's key A, amb.h's EN_LK_*, held from T, -1 lets go)
  *          [--eq B:G:HZ ...]   (v2.2: the general EQ's band B at G half-dB and HZ, from the start)
+ *          v2.3: --at T:slow=0|1|2 (Slow's keys, held with any other key), --at T:play=0|1 (PLAY: rest / grow),
+ *          --at T:freeze=0|1, --at T:piece=N (a piece change, as the
+ *          firmware's set_piece); [--watch T0:T1 ...] (windows the clicks are counted in)
+ *
+ * The clicks (v2.3): a sample whose second difference (the mono sum) stands more than 8 times above its own recent
+ * level (a 30 ms mean of it) and above -54 dBFS, one at most every 10 ms. Counted over the whole render and inside the
+ * --watch windows, where the largest step between two samples is measured too.
  *
  * The metrics go to stdout (and OUT.json) as one JSON object. tools/render_all.sh runs every piece; tools/metrics.py
  * makes the table and checks the targets (docs/ERA_BIBLE.md, Acceptance). */
@@ -124,7 +131,12 @@ int main(int argc, char **argv)
 {
     int piece, mode = -1, solo = -1, i, master = 1024, a, nset = 0, set_p[16], set_v[16], nat = 0, at_p[256], at_v[256];
     long at_f[256];
-    int neq = 0, eq_b[4], eq_g[4], eq_f[4];
+    int neq = 0, eq_b[4], eq_g[4], eq_f[4], nw = 0, cur_key = EN_LK_NONE, cur_slow = 0;
+    long w0[64], w1[64];
+    double d2env = 0.0, wstep = 0.0;
+    float xm1 = 0.0f, xm2 = 0.0f;
+    long refr = 0, clicks = 0, wclicks = 0, ct[16];
+    int nct = 0;
     float fake = 0.0f;
     double secs;
     const char *wav = 0, *json = 0;
@@ -168,8 +180,16 @@ int main(int argc, char **argv)
             const char *t = argv[++a], *c = strchr(t, ':'), *e = strchr(t, '=');
             if (c && e) {
                 at_f[nat] = (long)(atof(t) * SR);
-                at_p[nat] = strncmp(c + 1, "key", 3) ? atoi(c + 1) : -1;   /* T:key=A: a LIVE key (-1 lets go) */
+                at_p[nat] = !strncmp(c + 1, "key", 3) ? -1 : !strncmp(c + 1, "play", 4) ? -2
+                          : !strncmp(c + 1, "freeze", 6) ? -3 : !strncmp(c + 1, "piece", 5) ? -4
+                          : !strncmp(c + 1, "slow", 4) ? -5 : atoi(c + 1);
                 at_v[nat++] = atoi(e + 1);
+            }
+        } else if (!strcmp(argv[a], "--watch") && a + 1 < argc && nw < 64) {   /* --watch T0:T1 */
+            const char *t = argv[++a], *c = strchr(t, ':');
+            if (c) {
+                w0[nw] = (long)(atof(t) * SR);
+                w1[nw++] = (long)(atof(c + 1) * SR);
             }
         } else if (!strcmp(argv[a], "--eq") && a + 1 < argc && neq < 4) {   /* --eq B:G:HZ */
             const char *t = argv[++a], *c = strchr(t, ':'), *e = c ? strchr(c + 1, ':') : 0;
@@ -234,9 +254,27 @@ int main(int argc, char **argv)
         clock_t t0 = clock();
         for (j = 0; j < nat; j++)
             if (at_f[j] >= done && at_f[j] < done + n) {
-                if (at_p[j] < 0)
-                    en_live_key(at_v[j]);
-                else
+                if (at_p[j] == -1) {             /* a key (v2.1: Slow's keys alone; v2.3: the others with Slow's) */
+                    if (at_v[j] == EN_LK_STOP || at_v[j] == EN_LK_STOPF)
+                        en_live_key(at_v[j]), cur_key = EN_LK_NONE, cur_slow = 0;
+                    else
+                        en_live_keys(cur_key = at_v[j], cur_slow);
+                } else if (at_p[j] == -5)
+                    en_live_keys(cur_key, cur_slow = at_v[j]);
+                else if (at_p[j] == -2)
+                    en_play(at_v[j]);
+                else if (at_p[j] == -3)
+                    en_freeze(at_v[j]);
+                else if (at_p[j] == -4) {        /* as set_piece: LIVE neutral, the recipe, a regrow */
+                    int q;
+                    en_duck();
+                    en_live_keys(cur_key = EN_LK_NONE, cur_slow = 0);
+                    en_piece(at_v[j], par, &pool);
+                    for (q = 0; q < P_NPARAMS; q++)
+                        en_set(q, par[q]);
+                    en_pool(pool);
+                    en_regrow();
+                } else
                     en_set(at_p[j], at_v[j]);
             }
         en_render(buf, (uint32_t)n, (uint32_t)master);
@@ -270,6 +308,24 @@ int main(int argc, char **argv)
                 tpeak = fabs(l);
             if (fabs(r) > tpeak)
                 tpeak = fabs(r);
+            {   /* the clicks */
+                long at = done + j;
+                double d2 = fabs((double)m - 2.0 * xm1 + xm2);
+                int in = 0, q;
+                for (q = 0; q < nw; q++)
+                    in |= at >= w0[q] && at < w1[q];
+                if (in && fabs((double)m - xm1) > wstep)
+                    wstep = fabs((double)m - xm1);
+                if (at > 2 && at >= refr && d2 > 8.0 * d2env && d2 > 0.002) {
+                    clicks++;
+                    wclicks += in;
+                    if (nct < 16 && (in || !nw))  /* (the windows' own, when there are windows) */
+                        ct[nct++] = at;
+                    refr = at + SR / 100;
+                }
+                d2env += (d2 - d2env) * (1.0 / (0.03 * SR));
+                xm2 = xm1, xm1 = m;
+            }
             sum_l += l, sum_r += r, sq += (double)m * m;
             kl = bq(&kh[0], bq(&ks[0], l));
             kr = bq(&kh[1], bq(&ks[1], r));
@@ -466,7 +522,11 @@ int main(int argc, char **argv)
     }
     {
         double rt = (double)(c1 - c0) / CLOCKS_PER_SEC, et = eng / CLOCKS_PER_SEC;
-        char out[4096];
+        char out[4096], cts[512];
+        int cn = 0;
+        cts[0] = 0;
+        for (i = 0; i < nct; i++)
+            cn += snprintf(cts + cn, sizeof cts - (size_t)cn, "%s%.3f", i ? ", " : "", (double)ct[i] / SR);
         int n = snprintf(out, sizeof out,
             "{\"piece\": %d, \"name\": \"%s\", \"solo\": \"%s\", \"mode\": %d, \"seconds\": %.0f, \"master_q12\": %d,\n"
             " \"peak_dbfs\": %.2f, \"true_peak_dbfs\": %.2f, \"lufs\": %.2f, \"rms_dbfs\": %.2f,\n"
@@ -479,6 +539,8 @@ int main(int argc, char **argv)
             " \"bass_rises\": %d,\n"
             " \"bar_similarity\": %.4f, \"bars\": %d,\n"
             " \"cuts\": %u, \"cuts_off_grid\": %u, \"cuts_bar_repeat\": %.3f, \"cuts_set\": %d, \"guard_max\": %u,\n"
+            " \"clicks\": %ld, \"clicks_watch\": %ld, \"watch_step_max\": %.4f, \"tstop_jumps\": %u, \"rep_starts\": %u,\n"
+            " \"click_at_s\": [%s],\n"
             " \"engine_cpu_pct_host\": %.3f, \"wall_s\": %.2f}\n",
             piece, en_piece_name(piece), solo >= 0 ? LAYER[solo] : "mix", par[P_MODE], secs, master,
             20.0 * log10(peak + 1e-12), 20.0 * log10(tpeak + 1e-12), fin(lufs), 10.0 * log10(sq / (double)done + 1e-30),
@@ -486,7 +548,8 @@ int main(int argc, char **argv)
             (double)en_host.sat / (double)(2 * done), en_host.nonfinite, en_host.denorm, cen,
             band_db(20, 45, tot), band_db(45, 250, tot), band_db(250, 2000, tot), band_db(2000, 6000, tot),
             band_db(6000, 16000, tot), fin(harsh_db), fin(harsh_rel), harsh_f, harsh_n, fin(kick_f), att_min, att_med, fin(sus_med),
-            rises, fin(bar_sim), nbars, en_host.cuts, en_host.cuts_off_grid, cut_rep, par[P_CUTS], en_host.guard_max, 100.0 * et / secs, rt);
+            rises, fin(bar_sim), nbars, en_host.cuts, en_host.cuts_off_grid, cut_rep, par[P_CUTS], en_host.guard_max, clicks, wclicks, wstep, en_host.tstop_jumps, en_host.rep_starts,
+            cts, 100.0 * et / secs, rt);
         fwrite(out, 1, (size_t)n, stdout);
         if (json && (jf = fopen(json, "w")) != 0) {
             fwrite(out, 1, (size_t)n, jf);
