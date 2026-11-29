@@ -343,7 +343,7 @@ const char *en_chord_name(const int *pcs, int n, char *buf)
 }
 
 /* ------------------------------------------------------------ commands --- */
-enum { C_SET, C_POOL, C_PLAY, C_NEXT, C_FREEZE, C_SEED, C_PANIC, C_CLOCK, C_REGROW, C_LIVE, C_LAMT };
+enum { C_SET, C_POOL, C_PLAY, C_NEXT, C_FREEZE, C_SEED, C_PANIC, C_CLOCK, C_REGROW, C_LIVE, C_LAMT, C_EQG, C_EQF };
 #define QN 128u                                 /* a piece change posts ~62 */
 static uint32_t q[QN];
 static volatile uint32_t q_w, q_r;
@@ -367,6 +367,12 @@ void en_clock(int msg) { post(C_CLOCK, msg, 0); }
 void en_regrow(void) { post(C_REGROW, 0, 0); }
 void en_live_key(int act) { post(C_LIVE, act + 1, 0); }
 void en_live_amt(int which, int v) { post(C_LAMT, which, v); }
+void en_eq(int band, int gain_hdb, int hz)
+{
+    post(C_EQG, band & 3, gain_hdb < -24 ? -24 : gain_hdb > 24 ? 24 : gain_hdb);
+    post(C_EQF, band & 3, hz < 20 ? 20 : hz > 20000 ? 20000 : hz);
+}
+static void eq_target(int b, int which, int v);
 static void live_key(int act);
 static int16_t live_amt[2] = {100, 0};
 
@@ -1638,6 +1644,8 @@ static void drain(void)
             if (a == 0 || a == 1)
                 live_amt[a] = (int16_t)(b < 0 ? 0 : b > 100 ? 100 : b);
             break;
+        case C_EQG: eq_target(a, 0, b); break;
+        case C_EQF: eq_target(a, 1, b); break;
         }
     }
 }
@@ -2252,6 +2260,7 @@ volatile uint32_t en_prof_last[EN_NPROF], en_prof_max[EN_NPROF];
 volatile float en_meter[4];
 volatile uint8_t en_rep_slice, en_rep_n;
 volatile float en_tape_speed = 1.0f;
+volatile uint8_t en_cut_n;                       /* the era's cuts begun (counting, wrapping) */
 void en_prof_reset(void)
 {
     int i;
@@ -2332,6 +2341,189 @@ void en_master_state(float *hp, float *lp, float *q)
     *hp = m_hon ? hp_hz(m_hx) : 0.0f;
     *lp = m_lon ? lp_hz(m_lx) : 0.0f;
     *q = 0.7071f + (float)par[P_RES] * 0.053f;
+}
+
+/* ------------------------------------------------------------------ EQ --- */
+/* v2.2, the general EQ: four bands at the very end (after the master's filters and drive, before the output's soft
+ * limiter), stereo, RBJ biquads (a low shelf, two peaks of Q 0.9, a high shelf). Each band's gain (dB) and frequency
+ * glide to their targets (~20 ms) and its coefficients are worked out once a chunk while they move. A band at 0 dB is
+ * skipped, and with all four at 0 the render keeps the eras' own pass: bit for bit as before. While bands are up, the
+ * level is brought down by their weighted average boost (never up), so a boost reshapes the sound without jumping out.
+ * The global (the player's room), never the piece's: the UI keeps it in the project. */
+#define EQ_N 4
+typedef struct {
+    float b0, b1, b2, a1, a2;
+} bqc_t;
+static struct {
+    float g, f, gt, ft;                          /* dB and Hz, now and the targets */
+    uint8_t on;
+    bqc_t c;
+    float z[2][2];                               /* transposed direct form II, a side */
+} eq[EQ_N] = {{0, 80, 0, 80, 0, {1, 0, 0, 0, 0}, {{0}}}, {0, 350, 0, 350, 0, {1, 0, 0, 0, 0}, {{0}}},
+              {0, 3000, 0, 3000, 0, {1, 0, 0, 0, 0}, {{0}}}, {0, 10000, 0, 10000, 0, {1, 0, 0, 0, 0}, {{0}}}};
+static uint8_t eq_on;                            /* any band not flat (or still gliding) */
+static float eq_mk = 1.0f;                       /* the level's compensation */
+volatile uint8_t en_eq_scope;                    /* the EQ page is up: measure the output by band */
+volatile float en_eq_band[EQ_N];                 /* the output's level by band (its own crossovers), 0..~1 */
+static float eqs_lp[3], eqs_acc[EQ_N];
+
+static void eq_coef(int b, float g, float f, bqc_t *c)
+{
+    /* the cosine from the half angle's sine: at 40 Hz 1 - cos w is 4e-5, which a fast cosine's error would swamp */
+    const float A = fm_db2lin(g * 0.5f), w = FM_TWO_PI * f * (1.0f / EN_SR), sh = fm_sinf(0.5f * w),
+                cw = 1.0f - 2.0f * sh * sh, sw = 2.0f * sh * fm_sqrtf(fm_maxf(1.0f - sh * sh, 0.0f));
+    float b0, b1, b2, a0, a1, a2;
+    if (b == 0 || b == 3) {                      /* the shelves (slope 1) */
+        const float al = sw * 0.70710678f, sa = 2.0f * fm_sqrtf(A) * al, s = b == 0 ? 1.0f : -1.0f;
+        b0 = A * ((A + 1.0f) - s * (A - 1.0f) * cw + sa);
+        b1 = s * 2.0f * A * ((A - 1.0f) - s * (A + 1.0f) * cw);
+        b2 = A * ((A + 1.0f) - s * (A - 1.0f) * cw - sa);
+        a0 = (A + 1.0f) + s * (A - 1.0f) * cw + sa;
+        a1 = -s * 2.0f * ((A - 1.0f) + s * (A + 1.0f) * cw);
+        a2 = (A + 1.0f) + s * (A - 1.0f) * cw - sa;
+    } else {                                     /* the peaks, Q 0.9 */
+        const float al = sw * (1.0f / (2.0f * 0.9f));
+        b0 = 1.0f + al * A;
+        b1 = -2.0f * cw;
+        b2 = 1.0f - al * A;
+        a0 = 1.0f + al / A;
+        a1 = -2.0f * cw;
+        a2 = 1.0f - al / A;
+    }
+    a0 = 1.0f / a0;
+    c->b0 = b0 * a0, c->b1 = b1 * a0, c->b2 = b2 * a0, c->a1 = a1 * a0, c->a2 = a2 * a0;
+}
+static float bq_pow(const bqc_t *c, float ph)   /* |H|^2 where ph = sin^2(w/2) (RBJ's form: no cancellation near 0 Hz) */
+{
+    const float sb = c->b0 + c->b1 + c->b2, sa = 1.0f + c->a1 + c->a2,
+                n = sb * sb - 4.0f * ph * (c->b0 * c->b1 + 4.0f * c->b0 * c->b2 + c->b1 * c->b2) +
+                    16.0f * ph * ph * c->b0 * c->b2,
+                d = sa * sa - 4.0f * ph * (c->a1 + 4.0f * c->a2 + c->a1 * c->a2) + 16.0f * ph * ph * c->a2;
+    return fm_maxf(n, 1e-20f) / fm_maxf(d, 1e-20f);
+}
+float en_eq_resp(float hz)                       /* the EQ's response now at hz, dB (for the screen) */
+{
+    const float sh = fm_sinf(FM_PI * hz * (1.0f / EN_SR)), ph = sh * sh;
+    float p = 1.0f;
+    int b;
+    for (b = 0; b < EQ_N; b++)
+        if (eq[b].on)
+            p *= bq_pow(&eq[b].c, ph);
+    return 10.0f * fm_log2f(fm_maxf(p, 1e-12f)) * 0.30103f;
+}
+void en_eq_state(int band, float *db, float *hz)
+{
+    *db = eq[band & 3].g;
+    *hz = eq[band & 3].f;
+}
+
+static void eq_chunk(uint32_t n)                 /* once a chunk: the glides, the coefficients, the compensation */
+{
+    /* the compensation's ears: nine points, 55 Hz .. 14 kHz, weighted toward the middle as loudness is heard (their
+     * sin^2(w/2) at 44.1 kHz) */
+    static const float PH[9] = {1.53513199e-05f, 6.14043371e-05f, 0.000245602267f, 0.000982167784f, 0.00392481252f,
+                                0.0156376335f, 0.0615723916f, 0.231124929f, 0.710824784f};
+    static const float WT[9] = {0.5f, 0.8f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.8f, 0.5f};
+    const float k = fm_minf((float)n * (1.0f / (0.02f * EN_SR)), 1.0f);
+    int b, moved = 0, any = 0;
+    for (b = 0; b < EQ_N; b++) {
+        float dg = eq[b].gt - eq[b].g, lf = fm_log2f(eq[b].ft / eq[b].f);
+        if (dg != 0.0f || lf != 0.0f) {
+            moved = 1;
+            if (fm_fabsf(dg) < 0.01f && fm_fabsf(lf) < 0.0015f)
+                eq[b].g = eq[b].gt, eq[b].f = eq[b].ft;   /* there: exact */
+            else
+                eq[b].g += dg * k, eq[b].f *= fm_exp2f(lf * k);
+            if (eq[b].g == 0.0f) {               /* flat: out of the path, its state clean for next time */
+                eq[b].on = 0;
+                eq[b].z[0][0] = eq[b].z[0][1] = eq[b].z[1][0] = eq[b].z[1][1] = 0.0f;
+            } else {
+                eq[b].on = 1;
+                eq_coef(b, eq[b].g, eq[b].f, &eq[b].c);
+            }
+        }
+        any |= eq[b].on;
+    }
+    if (moved) {
+        float p = 0.0f, w = 0.0f, avg;
+        int i;
+        for (i = 0; i < 9; i++) {
+            float q = 1.0f;
+            for (b = 0; b < EQ_N; b++)
+                if (eq[b].on)
+                    q *= bq_pow(&eq[b].c, PH[i]);
+            p += WT[i] * q;
+            w += WT[i];
+        }
+        avg = 10.0f * fm_log2f(p / w) * 0.30103f;
+        {   /* and never less than half the highest boost: a boost where the energy sits (the bass) still meets the
+             * limiter otherwise */
+            float top = 0.0f;
+            for (b = 0; b < EQ_N; b++)
+                top = fm_maxf(top, eq[b].g);
+            avg = fm_maxf(avg, 0.5f * top);
+        }
+        eq_mk = avg > 0.0f ? fm_db2lin(-avg) : 1.0f;
+    }
+    eq_on = (uint8_t)any;
+    if (!any)
+        eq_mk = 1.0f;
+}
+static inline void eq_sample(float *l, float *r)
+{
+    float x[2] = {*l, *r};
+    int b, s;
+    for (b = 0; b < EQ_N; b++) {
+        if (!eq[b].on)
+            continue;
+        for (s = 0; s < 2; s++) {
+            const bqc_t *c = &eq[b].c;
+            float *z = eq[b].z[s], y = c->b0 * x[s] + z[0];
+            z[0] = c->b1 * x[s] - c->a1 * y + z[1];
+            z[1] = c->b2 * x[s] - c->a2 * y;
+            x[s] = y;
+        }
+    }
+    *l = x[0] * eq_mk;
+    *r = x[1] * eq_mk;
+}
+static void eq_flush(void)
+{
+    int b, s;
+    for (b = 0; b < EQ_N; b++)
+        for (s = 0; s < 2; s++)
+            eq[b].z[s][0] = fm_flush(eq[b].z[s][0]), eq[b].z[s][1] = fm_flush(eq[b].z[s][1]);
+}
+static void eq_scope(const int32_t *out, uint32_t n)   /* the EQ page's analyser: three one-pole crossovers, mono */
+{
+    static const float K[3] = {0.0281f, 0.1327f, 0.5098f};   /* ~200 Hz, ~1 kHz, ~5 kHz */
+    uint32_t j;
+    int b;
+    for (j = 0; j < n; j++) {
+        float x = (float)(out[2 * j] + out[2 * j + 1]) * (0.5f / 8388608.0f), lo = x, prev = 0.0f;
+        for (b = 0; b < 3; b++) {
+            eqs_lp[b] += K[b] * (x - eqs_lp[b]);
+            lo = eqs_lp[b] - prev;
+            eqs_acc[b] += lo * lo;
+            prev = eqs_lp[b];
+        }
+        lo = x - eqs_lp[2];
+        eqs_acc[3] += lo * lo;
+    }
+    for (b = 0; b < EQ_N; b++) {
+        float v = fm_sqrtf(eqs_acc[b] / (float)(n ? n : 1)) * 3.0f;
+        en_eq_band[b] = en_eq_band[b] * 0.8f + fm_minf(v, 1.5f) * 0.2f;
+        eqs_acc[b] = 0.0f;
+    }
+    for (b = 0; b < 3; b++)
+        eqs_lp[b] = fm_flush(eqs_lp[b]);
+}
+static void eq_target(int b, int which, int v)   /* (drain) a band's gain in half dB, or its frequency in Hz */
+{
+    if (which == 0)
+        eq[b & 3].gt = (float)v * 0.5f;
+    else
+        eq[b & 3].ft = (float)v;
 }
 
 #if HL_HP_RES
@@ -2767,6 +2959,7 @@ static void cuts_grid(int at)
         }
     }
     cut.pos = 0.0f;
+    en_cut_n++;                                  /* (the Visuals page: a glitch with it) */
     cut_mark(0);
 }
 
@@ -2894,7 +3087,7 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
     live = tstop.on || rep.st == REP_REC || rep.st == REP_LOOP || gate_on || gate_g < 1.0f;
     cuts = cut.type != CUT_NONE || cut.mix > 0.0f || cut.g != 1.0f || cuts_buffered();
     mst = m_hon || m_lon || m_don;
-    if (!live && !cuts && !mst && wash_s <= 0.0f) {   /* nothing of v2 playing: the eras' one pass, as it was */
+    if (!live && !cuts && !mst && !eq_on && wash_s <= 0.0f) {   /* nothing of v2 playing: the eras' one pass, as it was */
         for (j = 0; j < n; j++) {
             float wl, wr, l, r, el, er, xl, xr;
             echoes(esend[j] * eg, &el, &er, &xl, &xr);
@@ -2973,6 +3166,8 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
                 r = softclip(r * m_dr) * m_mk;
             }
         }
+        if (eq_on)
+            eq_sample(&l, &r);
         l = l * gain * trim;
         r = r * gain * trim;
 #ifdef EN_HOST
@@ -2995,6 +3190,8 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
     }
     if (cuts)
         cut.lpl = fm_flush(cut.lpl), cut.lpr = fm_flush(cut.lpr);
+    if (eq_on)
+        eq_flush();
 #ifdef EN_HOST
     en_host.frames += n;
 #endif
@@ -3089,9 +3286,12 @@ void en_render(int32_t *out, uint32_t n, uint32_t gain_q12)
             pulse_left -= (float)k;
         control(k);
         master_chunk(k);
+        eq_chunk(k);
         live_chunk(k);
         cuts_chunk(k);
         render_chunk(out, k, gain);
+        if (en_eq_scope)
+            eq_scope(out, k);
         drums_wait_step((int32_t)k);
         out += 2 * k;
         n -= k;

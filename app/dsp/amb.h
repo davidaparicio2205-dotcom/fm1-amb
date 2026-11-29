@@ -127,7 +127,15 @@ extern volatile float en_pad_amp[EN_NPAD];     /* and how loud */
 extern volatile float en_meter[4];             /* the layers' levels now (pad, bells, bass, pulse), 0..~1, for the mixer */
 extern volatile uint8_t en_rep_slice, en_rep_n;/* LIVE's repeat: the slice playing (0..n-1) of n, 0 n: none */
 extern volatile float en_tape_speed;           /* LIVE's tape stop: 1 running .. 0 stopped */
-extern volatile uint8_t en_guard;              /* the CPU guard: how many of v2's costs are set aside now (0..4) */
+extern volatile uint8_t en_guard;
+extern volatile uint8_t en_cut_n;              /* the era's cuts begun so far (wrapping): the Visuals' glitches */
+/* v2.2, the general EQ (global, the player's): band 0 low shelf, 1 and 2 peaks, 3 high shelf; gain in half dB
+ * (-24..24), frequency in Hz. Flat (all 0) is bit for bit the sound without it */
+void en_eq(int band, int gain_hdb, int hz);
+float en_eq_resp(float hz);                    /* its response now at hz, dB (gliding: as heard) */
+void en_eq_state(int band, float *db, float *hz);
+extern volatile uint8_t en_eq_scope;           /* 1 while the EQ page is up: the output measured by band */
+extern volatile float en_eq_band[4];           /* that measure, 0..~1.5 */              /* the CPU guard: how many of v2's costs are set aside now (0..4) */
 /* the render's cost by part, in ticks of en_ticks (the device's plat_ticks24): the last render's, and the largest since
  * en_prof_reset; parts: pad, bass, bells, drums (and the room), space (echo, plate), master and LIVE, cuts. */
 #define EN_NPROF 7

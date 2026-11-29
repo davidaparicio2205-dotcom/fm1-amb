@@ -9,6 +9,7 @@
  *   render PIECE SECONDS [--wav OUT.wav] [--solo pad|bells|bass|pulse] [--mode M] [--master Q12] [--json OUT.json]
  *          [--set P=V ...] [--at T:P=V ...] [--cuts-off] [--fake-load L]   (parameter P, amb.h's P_*, at V; --at: from T seconds on;
  *          --at T:key=A: LIVE's key A, amb.h's EN_LK_*, held from T, -1 lets go)
+ *          [--eq B:G:HZ ...]   (v2.2: the general EQ's band B at G half-dB and HZ, from the start)
  *
  * The metrics go to stdout (and OUT.json) as one JSON object. tools/render_all.sh runs every piece; tools/metrics.py
  * makes the table and checks the targets (docs/ERA_BIBLE.md, Acceptance). */
@@ -123,6 +124,7 @@ int main(int argc, char **argv)
 {
     int piece, mode = -1, solo = -1, i, master = 1024, a, nset = 0, set_p[16], set_v[16], nat = 0, at_p[256], at_v[256];
     long at_f[256];
+    int neq = 0, eq_b[4], eq_g[4], eq_f[4];
     float fake = 0.0f;
     double secs;
     const char *wav = 0, *json = 0;
@@ -169,6 +171,13 @@ int main(int argc, char **argv)
                 at_p[nat] = strncmp(c + 1, "key", 3) ? atoi(c + 1) : -1;   /* T:key=A: a LIVE key (-1 lets go) */
                 at_v[nat++] = atoi(e + 1);
             }
+        } else if (!strcmp(argv[a], "--eq") && a + 1 < argc && neq < 4) {   /* --eq B:G:HZ */
+            const char *t = argv[++a], *c = strchr(t, ':'), *e = c ? strchr(c + 1, ':') : 0;
+            if (c && e) {
+                eq_b[neq] = atoi(t);
+                eq_g[neq] = atoi(c + 1);
+                eq_f[neq++] = atoi(e + 1);
+            }
         } else if (!strcmp(argv[a], "--solo") && a + 1 < argc) {
             const char *s = argv[++a];
             for (i = 0; i < 4; i++)
@@ -202,6 +211,8 @@ int main(int argc, char **argv)
             if (i != solo)
                 en_set(P_PAD + i, 0);
     en_pool(pool);
+    for (i = 0; i < neq; i++)
+        en_eq(eq_b[i], eq_g[i], eq_f[i]);
     en_regrow();
     en_play(1);
     memset(&en_host, 0, sizeof en_host);
