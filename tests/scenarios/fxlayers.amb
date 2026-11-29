@@ -1,0 +1,85 @@
+# v2.4, FX's three layers draw what is theirs, and nothing else: A the Space (its own page), B the Master (the curve of
+# its filters, no record, no DJ filter's bar or reading), C Live (the record, with the DJ filter's bar under the keys'
+# map). The record and the DJ bar on no other page. Turned through twice, with the DJ filter moved, a key held and Slow,
+# so that nothing of Live's stays behind on the others
+wait 3000
+tap FX
+wait 300
+expect view 5
+expect scene 1
+expect djbar 0
+shot fx_a.png
+tap FX
+wait 300
+expect view 13
+expect scene 2
+expect djbar 0
+shot fx_b.png
+tap FX
+wait 300
+expect view 14
+expect scene 3
+expect djbar 1
+spin K4 -30
+wait 400
+expect par57 -30
+expect djbar 1
+shot fx_c.png
+key w0 down
+wait 800
+key w5 down
+wait 900
+expect scene 3
+expect djbar 1
+shot fx_c_slow.png
+key w5 up
+key w0 up
+spin K4 55
+wait 400
+shot fx_c_hp.png
+# round, the DJ filter still at HP 25: A and B draw theirs alone
+tap FX
+wait 300
+expect view 5
+expect scene 1
+expect djbar 0
+tap FX
+wait 300
+expect view 13
+expect par57 25
+expect scene 2
+expect djbar 0
+shot fx_b_dj.png
+tap FX
+wait 300
+expect scene 3
+expect djbar 1
+# every other page: neither the record nor the DJ bar
+tap HOME
+wait 300
+expect scene 1
+expect djbar 0
+tap HOME
+wait 300
+expect scene 5
+expect djbar 0
+tap HOME
+wait 300
+expect scene 4
+expect djbar 0
+tap SEQ
+tap SEQ
+wait 300
+expect scene 6
+expect djbar 0
+tap SEQ
+wait 300
+expect scene 4
+expect djbar 0
+tap GLO
+wait 300
+expect scene 1
+expect djbar 0
+tap GLO
+wait 300
+expect djbar 0

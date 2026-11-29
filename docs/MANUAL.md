@@ -107,7 +107,7 @@ The drawing at the top shows every control. Here they are in more detail.
 | HOME | Opens the Garden page, for the whole garden. Press it again for the **Mixer**. |
 | SEL | Opens the Colour page: chorus, phaser, the era's cuts and the snare's room. |
 | ENV · ARP · LFO · SEQ | Open the layers' pages: Pad, Bells, Bass and Pulse. Press the same button again for the layer's **texture**. |
-| FX | Opens the Space page. Press it again for the **Master**, again for **Live** (the keys then play it), and again for the **DJ filter**. |
+| FX | Opens the Space page. Press it again for the **Master**, and again for **Live** (the keys then play it). |
 | GLO | Opens the Setup page. The lit button shows which page you're on. |
 | SELECT | Turns to the previous or next page (always its first layer). To change the tempo from any page, hold HOME and turn SELECT. |
 | ALGORITHM | Picks the mode: Ionian, Dorian, Phrygian, Lydian, Mixolydian, Aeolian, or pentatonic major or minor. It loads the mode's scale. Once you change the scale with the keys, it's Custom. |
@@ -339,7 +339,7 @@ for a second and the card explains that layer.
 | ARP | Bells: Level, Density, Tone, Voice | **Bell texture**: Decay, Metal, Stutter, Spread | |
 | LFO | Bass: Level, Octave, Glide, Fifth | **Bass texture**: Drive, Cutoff, Sub, Grain | |
 | SEQ | Pulse: Level, Pattern, Swing, Hats | **Drum texture**: Kick, Snare, Hat decay, Crush | **Drum EQ**: Low, Low mid, High mid, High |
-| FX | Space: Echo, Echo time, Reverb, Size | **Master**: Slow, Repeat, Res, Drive | **Live**: Mix, Decay, Wash, DJ filter; **D: the DJ filter**: DJ filter, Res |
+| FX | Space: Echo, Echo time, Reverb, Size | **Master**: Slow, Repeat, Res, Drive | **Live**: Mix, Decay, Wash, DJ filter |
 | GLO | Setup: Root, Tune, MIDI out, Lights | **Visuals**: Speed, Complexity, Zoom, Reactivity | |
 | SEL | Colour: Chorus, Phaser, Cuts, Room | | |
 
@@ -459,7 +459,8 @@ The whole mix, at the end.
 - **Repeat** holds a repeat from a knob (Off, 1/4, 1/8, 1/16, 1/32) until you turn it back to Off.
 - **Res** is the resonance of the DJ filter (on Live). The level comes down as it rises, so the peak never jumps out.
 - **Drive** saturates the mix, its level kept near the piece's.
-- The screen draws the filter's curve live, as the DJ filter moves it.
+- The screen draws the filter's curve live, as the DJ filter moves it. (The DJ filter's own reading is Live's alone
+  since v2.4.)
 - Slow and Repeat are played, not saved, like Live: they are Off again after switching on, a change of piece and
   SAVE held. The high-pass and low-pass are the DJ filter's now (until v2.1 they had knobs here; a project saved with
   them on loads with them open).
@@ -508,15 +509,9 @@ The four knobs:
 - **Decay** makes each pass of the repeat quieter.
 - **Wash** sends the whole mix into the reverb and holds it longer, the level about the same.
 - **DJ filter** is one knob: left closes the low-pass, right opens the high-pass, the middle (Flat) is neutral. It
-  moves the Master's filters, with the Master's Res. Its own page is FX's next (see below).
-
-### The DJ filter (FX, four times)
-
-The DJ filter on its own page (v2.4), so Live keeps the record:
-- **DJ filter:** the same knob as Live's fourth. Left closes the low-pass, right opens the high-pass.
-- **Res:** the Master's resonance, here too.
-- The screen draws the filters' curve large as it glides, which way it cuts and where ("LOW-PASS 1424 HZ").
-- Like Live, it's never saved: a piece change, SAVE held and a start set it back to Flat.
+  moves the Master's filters, with the Master's Res. **Under the keys' map, its bar** (v2.4, larger than v2.3's): LP
+  at the left and HP at the right, lit on the side it cuts, how much between them, the filters' curve as it glides,
+  and a bar from the middle in the knob's colour. Only Live shows it.
 
 ### When the FM-1 is busy
 
@@ -697,7 +692,7 @@ Each piece has its own values (`app/dsp/amb.c`, `PIECES`). These are Monochrome'
 | Live | Mix | 0–100 | 100 (never saved) |
 | Live | Decay | 0–100 | 0 (never saved) |
 | Live | Wash | 0–100 | Off (never saved) |
-| Live, DJ filter | DJ filter | LP 50 – Flat – HP 50 | Flat (never saved) |
+| Live | DJ filter | LP 50 – Flat – HP 50 | Flat (never saved) |
 | Setup | Root | C – B | A |
 | Setup | Tune | −50 – +50 cents | 0 |
 | Setup | MIDI out | Off, On | On |

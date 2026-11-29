@@ -19,24 +19,23 @@
 /* the pages, one a layer (a button each); SELECT steps through them in this order */
 /* the pages: eight a button's (its first layer, A), then the layers behind them (v2): pressing the button of the page
  * you are on goes to its next layer, and back round; another page's button, or SELECT, always lands on layer A */
-/* v2.2: HOME's third layer, the EQ; GLO's second, Visuals. v2.3: SEQ's third, the drum EQ. v2.4: FX's fourth, the DJ
- * filter on its own page (Live keeps the record) */
+/* v2.2: HOME's third layer, the EQ; GLO's second, Visuals. v2.3: SEQ's third, the drum EQ */
 enum { V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SETUP, V_COLOUR, NVIEWS,
-       V_MIXER = NVIEWS, V_PADTX, V_BELLTX, V_BASSTX, V_DRUMTX, V_MASTER, V_LIVE, V_EQ, V_VIS, V_DEQ, V_DJ, NPAGES };
+       V_MIXER = NVIEWS, V_PADTX, V_BELLTX, V_BASSTX, V_DRUMTX, V_MASTER, V_LIVE, V_EQ, V_VIS, V_DEQ, NPAGES };
 static const char *const VIEW_NAME[NPAGES] = {"Garden", "Pad", "Bells", "Bass", "Pulse", "Space", "Setup", "Colour",
                                               "Mixer", "Pad texture", "Bell texture", "Bass texture", "Drum texture",
-                                              "Master", "Live", "EQ", "Visuals", "Drum EQ", "DJ filter"};
+                                              "Master", "Live", "EQ", "Visuals", "Drum EQ"};
 static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_ENV, B_ARP, B_LFO, B_SEQ, B_FX, B_GLO, B_SEL};
 static const uint8_t PAGE_BASE[NPAGES] = {V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SETUP, V_COLOUR,
                                           V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SPACE, V_GARDEN, V_SETUP,
-                                          V_PULSE, V_SPACE};
-static const uint8_t PAGE_LAYER[NPAGES] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 1, 2, 3};
+                                          V_PULSE};
+static const uint8_t PAGE_LAYER[NPAGES] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 1, 2};
 static const uint8_t PAGE_NEXT[NPAGES] = {V_MIXER, V_PADTX, V_BELLTX, V_BASSTX, V_DRUMTX, V_MASTER, V_VIS, V_COLOUR,
-                                          V_EQ, V_PAD, V_BELLS, V_BASS, V_DEQ, V_LIVE, V_DJ, V_GARDEN, V_SETUP,
-                                          V_PULSE, V_SPACE};
+                                          V_EQ, V_PAD, V_BELLS, V_BASS, V_DEQ, V_LIVE, V_SPACE, V_GARDEN, V_SETUP,
+                                          V_PULSE};
 static int page_layers(int base)
 {
-    return base == V_SPACE ? 4 : base == V_GARDEN || base == V_PULSE ? 3 : base == V_COLOUR ? 1 : 2;
+    return base == V_SPACE || base == V_GARDEN || base == V_PULSE ? 3 : base == V_COLOUR ? 1 : 2;
 }
 /* the four knobs of each page: a parameter, or one of these; and what the knob is called there */
 enum { K_LEDS = 100, K_CPU, K_NONE, K_RMIX, K_RDEC,     /* K_RMIX, K_RDEC: LIVE's repeat mix and decay (never kept) */
@@ -60,7 +59,6 @@ static const uint8_t VIEW_KNOB[NPAGES][4] = {
     {K_EQ0, K_EQ1, K_EQ2, K_EQ3},
     {K_VIS0, K_VIS1, K_VIS2, K_VIS3},
     {P_DEQ0, P_DEQ1, P_DEQ2, P_DEQ3},
-    {P_DJF, P_RES, K_NONE, K_NONE},                 /* v2.4: the DJ filter's own page (its knob on Live as well) */
 };
 static const char *const KNOB_LABEL[NPAGES][4] = {
     {"Tempo", "Evolve", "Motion", "Drift"},
@@ -81,7 +79,6 @@ static const char *const KNOB_LABEL[NPAGES][4] = {
     {"Low", "Low mid", "High mid", "High"},
     {"Speed", "Complexity", "Zoom", "Reactivity"},
     {"Low", "Low mid", "High mid", "High"},
-    {"DJ filter", "Res", "", ""},
 };
 
 #include "era_palette.h"                 /* the screen's colours: the four eras' (and the morph between them) */
@@ -1054,10 +1051,9 @@ static int help_lines(int b, const char *l[HELP_LINES])
         case V_BASSTX: L("BASS TEXTURE"); L("DRIVE, CUTOFF, SUB,"); L(" GRAIN"); L("AGAIN: THE BASS"); break;
         case V_DRUMTX: L("DRUM TEXTURE"); L("KICK, SNARE, HAT DECAY,"); L(" CRUSH"); L("AGAIN: THE DRUM EQ"); break;
         case V_MASTER: L("THE MASTER"); L("SLOW, REPEAT,"); L(" RESONANCE, DRIVE"); L("AGAIN: LIVE"); break;
-        case V_LIVE: L("LIVE: THE KEYS PLAY IT, HELD"); L("WHITE: REPEAT; SLOW + ANY KEY"); L("BLACK: VARIATIONS"); L("AGAIN: THE DJ FILTER"); break;
+        case V_LIVE: L("LIVE: THE KEYS PLAY IT, HELD"); L("WHITE: REPEAT; SLOW + ANY KEY"); L("BLACK: VARIATIONS"); L("AGAIN: THE SPACE"); break;
         case V_EQ: L("THE EQ, FOR THE ROOM"); L("HOME + KNOB: FREQUENCY"); L("HOME + EDIT: FLAT"); L("AGAIN: THE GARDEN"); break;
         case V_DEQ: L("DRUM EQ, THE PULSE'S OWN"); L("HOME + KNOB: FREQUENCY"); L("HOME + EDIT: FLAT"); L("AGAIN: THE PULSE"); break;
-        case V_DJ: L("THE DJ FILTER"); L("DOWN LOW-PASS, UP HIGH-PASS"); L("RES: ITS PEAK"); L("AGAIN: THE SPACE"); break;
         case V_VIS: L("VISUALS: SPEED, COMPLEXITY,"); L(" ZOOM, REACTIVITY"); L("ALGORITHM: THE SCENE"); L("AGAIN: SETUP"); break;
         default: break;
         }
@@ -1172,10 +1168,11 @@ static void draw_main(void)
     else {
         uint32_t t0 = plat_ticks24(), dt;
         vis.intro = 0;
+        drawn_dj = 0;
         if (ui.view >= NVIEWS)
             draw_module();
         else
-            draw_scene();
+            draw_scene(), drawn_scene = SCN_PAGE;
         dt = plat_ticks24() - t0;                /* the drawing's cost (the emulator gate reads it) */
         hl_diag.draw_avg = (hl_diag.draw_avg * 15u + dt) / 16u;
         if (dt > hl_diag.draw_max && now > 5000u)

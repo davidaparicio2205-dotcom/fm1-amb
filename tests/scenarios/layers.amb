@@ -18,20 +18,6 @@ shot master.png
 tap FX
 expect view 14
 shot live.png
-# (v2.4) FX's fourth layer, the DJ filter on its own page, then round to the Space
-tap FX
-expect view 18
-shot dj.png
-spin K1 -30
-expect par57 -30
-wait 400
-shot dj_lp.png
-spin K1 50
-expect par57 20
-wait 400
-shot dj_hp.png
-spin K1 -20
-expect par57 0
 tap FX
 expect view 5
 tap ENV

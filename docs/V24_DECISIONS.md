@@ -10,10 +10,8 @@ the sound least and carries the least risk.
 2. **The FM-1 had v2.3's final normal build installed** (`halflight.fwsc`, SHA-256 `dfc3708b…26ca`, CI run 46260534961,
    built from 0642751, the v2.3 merge). Its screen reader said "Pale Piano, F Mixolydian, tempo 81"; its crash log was
    empty.
-3. **The prompt arrived cut off** in section 4, after "El disco y el DJ filter: cada cosa en su página (FX). Hoy". What
-   section 4 asks beyond its title, and anything after it, never reached me. Section 4 was read by its title alone (see
-   15), and the rest was done as v2.3's prompt asked: the gates, the device tests, the PR merged after green CI, the
-   final normal build installed, a report.
+3. **The prompt arrived cut off** in section 4, after "Hoy"; the whole of it came later, with sections 4 to 6 (see 15).
+   Everything after that is as the whole prompt asks.
 
 ## 1. The cuts
 
@@ -102,10 +100,20 @@ the sound least and carries the least risk.
 
 ## 4. The record and the DJ filter
 
-15. **Read by its title** ("each on its own page, in FX"):
-    - FX has a fourth layer, **the DJ filter**: Space, Master, Live, DJ filter, and round. It draws the master's two
-      filters' response large as they glide, which way it cuts and where (LOW-PASS 1424 HZ, HIGH-PASS, OPEN), and the
-      knob as a bar from the middle. Its knobs are DJ filter and Res.
-    - **Live keeps the record alone.** The small DJ curve v2.3 drew in Live's knob strip is gone.
-    - **Live's knobs are unchanged** (Mix, Decay, Wash, DJ filter), so every gesture works as before.
-    - The DJ filter is still LIVE's: never kept, neutral at a piece change, SAVE held and a start.
+15. **The prompt's section 4 arrived later, whole** (the first copy was cut after "Hoy"). Read by its title alone at
+    first, FX had got a fourth layer, a DJ filter page. That was taken back out as soon as the whole text came: FX is
+    Space, Master, Live again, as in v2.3.
+16. **"The record and a copy of the DJ indicator on FX's page 2, not on Live's."** In the code and the simulator, v2.3's
+    FX B (the Master) always drew its filters' curve and Live (C) the record, also after turning through Live, Slow and
+    a key held (`fxlayers.amb`, which fails on any other scene). What the Master did draw was a **reading of the DJ
+    filter** ("DJ LP 30", under the drive's bar) whenever it was moved: that copy is gone. The FM-1's own screen could
+    not be seen (no mirroring, see 21): if it shows the record on B, that is a fault this repository cannot reproduce,
+    and the scenario says so the day it does.
+17. **Live:** the record as before; under the keys' map, **the DJ filter's bar, larger** than v2.3's curve in its knob's
+    cell (which it replaces): LP at the left and HP at the right, lit in the knob's (the era's) colour on the side it
+    cuts, the value between them, the filters' response as it glides (92 by 12 px, v2.3's 50 by 8), and a bar from the
+    middle as far as the knob is turned. The keys' map, the line of what plays and the speed moved up a few pixels to
+    make room. Every knob and key as before.
+18. **Only Live draws the record and the DJ bar** (`drawn_scene`, `drawn_dj`, read by the scenario `fxlayers.amb` on
+    every FX layer and on the other pages: the Garden, the Mixer, the EQ, the drum texture, the drum EQ, Setup,
+    Visuals). The Master's curve is now one function (`filt_curve`), drawn exactly as before.
