@@ -11,11 +11,13 @@ piece played for MS ms with everything new at its costliest:
   variation, a few seconds each
 
   (v2.2) the general EQ: all four bands at +12 dB (the most filtering, and the limiter's hardest test)
+  (v2.3) the bells' Piano voice (its strings cost more than the bells), the drum EQ's four bands at +12, and on
+  LIVE's keys Slow held over each other key in turn (its own tape and its cubic reading, over a repeat)
 
 and the Setup page for its last seconds (its foot shows the audio load and the frame rate).
 With "vis": instead of LIVE's keys, the Master's Repeat held at 1/8 from its knob and the Visuals page (GLO twice)
 for the rest of the run, at its costliest (Speed, Complexity, Zoom and Reactivity at 100): the screen's worst with the
-audio's.
+audio's. (v2.3) ALGORITHM turned every 8 s there: every scene in turn, the 3D ones with them.
 Knob steps are sent one at a time, 160 ms apart, so the panel's acceleration never multiplies them.
 
     python3 tools/emu_worst.py PIECE MS [vis] > keys.txt
@@ -61,6 +63,11 @@ tap("ENV"); tap("ENV"); at(300, "e4:+100")
 # (the bells' Stutter is not new: it is the Glitch the eras already had, moved to this page. It stays at the recipe's)
 tap("LFO"); tap("LFO"); at(300, "e2:+100"); steps("e3", -30, 160); at(300, "e5:+100")
 tap("SEQ"); tap("SEQ"); at(300, "e5:+100")
+# (v2.3) the drum EQ (SEQ a third time): every band at +12 dB; the bells' Piano (ARP, its fourth knob, one step)
+tap("SEQ")
+for e in ("e2", "e3", "e4", "e5"):
+    at(300, e + ":+100")
+tap("ARP"); at(300, "e5:+1")
 # the era's cuts (SEL: Colour, the third knob)
 tap("SEL"); at(300, "e4:+100")
 # (v2.2) the EQ (HOME three times): every band at +12 dB
@@ -77,6 +84,8 @@ if vis:
     tap("GLO"); tap("GLO")
     for e in ("e2", "e3", "e4", "e5"):
         at(300, e + ":+100")
+    while t < end:                       # (v2.3) every scene in turn: ALGORITHM, every 8 s
+        at(8000, "e1:+1")
     print(",".join(ev))
     sys.exit(0)
 # (v2.1) LIVE is played on the keys, held: each in turn for a few seconds, the DJ filter swept meanwhile
@@ -84,11 +93,16 @@ KEYS = ["F3", "A3", "D4", "A#3", "G3", "C4", "F#3", "C#4", "E4", "D#4", "B3", "G
 cycle = 0
 while t < end:
     k = KEYS[cycle % len(KEYS)]
+    slow = k not in ("D4", "E4") and cycle % 2 == 0   # (v2.3) every other key, Slow held over it for its last 2 s
     at(150, f"{k}@100")
     for i in range(24):              # ~4 s held: the DJ filter swept, a step at a time
         if t >= end:
             break
+        if slow and i == 12:
+            at(10, "D4@100")
         steps("e5", -1 if (i // 12) % 2 == 0 else 1, 160)
+    if slow:
+        at(50, "D4^")
     at(100, f"{k}^")
     cycle += 1
 if t < end + 2000:

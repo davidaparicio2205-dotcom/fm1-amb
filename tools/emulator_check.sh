@@ -12,9 +12,10 @@
 #   4. a save: a piece picked and a setting turned, SAVE, then a new run on the same flash: the piece comes back
 #   5. (v2) every piece for MINUTES at its WORST: the master's filters open and resonant, the low-pass swept the whole
 #      time, the drive and the wash full, the DJ filter moving, every texture at its costliest, the era's cuts at 100,
-#      LIVE's repeat and tape stop played in turn (tools/emu_worst.py writes the keys); (v2.2) the EQ's four bands at +12
+#      LIVE's repeat and tape stop played in turn (tools/emu_worst.py writes the keys); (v2.2) the EQ's four bands at +12;
+#      (v2.3) the bells' Piano, the drum EQ at +12, Slow held over the other keys
 #   6. (v2.2) one piece of each era at its worst on the Visuals page (the whole screen, at its costliest), the Master's
-#      Repeat held: the frame rate there, and the audio's load with it
+#      Repeat held: the frame rate there, and the audio's load with it; (v2.3) every scene in turn, the 3D ones too
 # Each run's RAM at its end is read (tools/emu_diag.py): the audio load now and at its worst, the xruns, the frame
 # rate now and its lowest, the render's parts at their worst.
 # Results: OUTDIR/results.txt and the frames (PPM; tools/emulator_frames.py makes PNGs and sheets).
