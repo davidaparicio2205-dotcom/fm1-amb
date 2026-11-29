@@ -459,8 +459,9 @@ The whole mix, at the end.
 - **Repeat** holds a repeat from a knob (Off, 1/4, 1/8, 1/16, 1/32) until you turn it back to Off.
 - **Res** is the resonance of the DJ filter (on Live). The level comes down as it rises, so the peak never jumps out.
 - **Drive** saturates the mix, its level kept near the piece's.
-- The screen draws the filter's curve live, as the DJ filter moves it. (The DJ filter's own reading is Live's alone
-  since v2.4.)
+- **The screen is a record** (v2.4; it was Live's in v2.3) that turns with the sound: the Slow knob brakes it (to a
+  crawl at the top), the Repeat knob lights the stretch of groove it plays and the record jumps back to its start at
+  every pass, Wash hazes it. Beside it, the four knobs' values, what plays, the speed heard and the drive.
 - Slow and Repeat are played, not saved, like Live: they are Off again after switching on, a change of piece and
   SAVE held. The high-pass and low-pass are the DJ filter's now (until v2.1 they had knobs here; a project saved with
   them on loads with them open).
@@ -486,9 +487,9 @@ it's back to neutral after switching on, after a change of piece, and after SAVE
 | C#4 | Repeat 1/16, crushed |
 | D#4 | Gate: the sound cut on every other 32nd |
 
-- **The Live page is a record** (v2.3) that turns with the sound: Slow brakes it, a repeat lights the stretch it
-  plays and the record jumps back to its start at every pass, Reverse turns it backwards, Pitch down slows it, Gate
-  blinks it, Crush draws it in blocks, Wash hazes it. The keys are a small map at the right, the ones held lit.
+- **The Live page** (v2.4) draws the filters' curve large, live, as the DJ filter moves it; under it the keys' map
+  (the ones held lit), what plays and the speed heard, and the DJ filter's bar. (The record is the Master's now, where
+  the Slow and Repeat knobs are.)
 - **Slow plays over everything else:** hold Slow with a repeat, Reverse, Crush, Gate or any other key, and both
   play; Slow last, as a turntable's brake. Wash, Mix, Decay and the DJ filter keep working under it.
 - **Several other keys held:** the last one pressed plays. Let it go, and the one before plays again if you still
@@ -509,9 +510,9 @@ The four knobs:
 - **Decay** makes each pass of the repeat quieter.
 - **Wash** sends the whole mix into the reverb and holds it longer, the level about the same.
 - **DJ filter** is one knob: left closes the low-pass, right opens the high-pass, the middle (Flat) is neutral. It
-  moves the Master's filters, with the Master's Res. **Under the keys' map, its bar** (v2.4, larger than v2.3's): LP
-  at the left and HP at the right, lit on the side it cuts, how much between them, the filters' curve as it glides,
-  and a bar from the middle in the knob's colour. Only Live shows it.
+  moves the Master's filters, with the Master's Res. **Its bar** (v2.4, larger than v2.3's): LP at the left and HP at
+  the right, lit on the side it cuts, how much between them, and a bar from the middle in the knob's colour, under the
+  filters' curve. Only Live shows it.
 
 ### When the FM-1 is busy
 
