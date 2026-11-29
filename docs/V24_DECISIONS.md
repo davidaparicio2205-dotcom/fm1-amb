@@ -117,3 +117,29 @@ the sound least and carries the least risk.
 18. **Only Live draws the record and the DJ bar** (`drawn_scene`, `drawn_dj`, read by the scenario `fxlayers.amb` on
     every FX layer and on the other pages: the Garden, the Mixer, the EQ, the drum texture, the drum EQ, Setup,
     Visuals). The Master's curve is now one function (`filt_curve`), drawn exactly as before.
+
+## 5. The FM-1, the limits
+
+19. **SAVE while it plays costs one xrun, as it always did.** Measured on the FM-1 (v2.4's diagnostics build): each tap
+    of SAVE while the garden grows adds exactly one xrun (3, 4, 5, 6, then 7 on another piece). SAVE held (the
+    recipe) and a piece change add none. A save erases a sector of the SPI flash (fm1-base's `device/storage.c`), and
+    the audio stalls while it does. The path is fm1-base's and HALF-LIGHT's save is v2.2's, untouched by v2.3 and
+    v2.4. The autosave already waits for silence for this reason (V23_DECISIONS 4). The prompt asks that nothing
+    else change, so SAVE was left as it is: documented here and in the report, and proposed as its own piece of work
+    (duck the output and save, or save only at rest). The device tests below press SAVE only where the prompt's own
+    steps do (none), so their xrun count is the music's alone. The single xrun read in the first device run came
+    from the eight recipes I restored and saved just before it.
+20. **The device's project, put back to the recipes and saved** (see 6), once with v2.3's diagnostics build and once
+    with v2.4's: the first time SAVE held only, which a restart undid, since the project in flash still held the old
+    values.
+21. **No mirroring.** `fm1_mirror.py` needs a build with `mirror = true`, and its frame buffer needs about 12 KB of
+    RAM. The FM-1 has 1 232 B left (v2.4's diagnostics build). The FX pages' screens are the simulator's
+    (`tests/scenarios/fxlayers.amb`, the same drawing code), in `docs/visuals/v24/`. The device's state was read with
+    its screen reader: Setup's foot says the load (now, its peak, its average), the xruns, the guard (now and at most),
+    the cuts (begun, the piece's Cuts, why none), the RAM and the stacks' room.
+22. **No USB recording.** The fm1 tools' meter fails on this Mac (in v2.3 the "HALF-LIGHT FM-1" input gave silence: the
+    microphone permission, which only the player can grant). The sound was checked through the engine's renders (the
+    same code) and the device's own numbers.
+23. **Guard on the device.** At the 8 pieces' defaults, 0, and 0 at most. Only the worst case (everything at its
+    costliest, Slow over the keys) lifts it, to 3 at most in Glitch Garden and Fragments. Its steps there are Air
+    and the tamer, Crush's rate, the piano's partials and the drum EQ's sends, never the cuts.
