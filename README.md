@@ -1,6 +1,6 @@
-# HALF-LIGHT for the M-VAVE FM-1
+# HALF-LIGHT by CONEX, for the M-VAVE FM-1
 
-HALF-LIGHT turns the M-VAVE FM-1 into a generative ambient machine in four eras, two pieces each: **After Dark**
+HALF-LIGHT (by CONEX) turns the M-VAVE FM-1 into a generative ambient machine in four eras, two pieces each: **After Dark**
 (monochrome and intimate), **Long Glow** (big pads, soft piano, neon haze), **Clean Signal** (a formant choir,
 strings, glitching bells) and **Cut & Paste** (fragments, two-step pulses, cold electronics). It plays itself from
 the moment it is switched on, and every era has its own moving screen that follows the sound. It is a fork of
@@ -26,11 +26,12 @@ the same tools, and an FM-1 that fails to start twice comes up in a safe mode an
 | Keys | The scale: each key adds its note or takes it out |
 | PLAY · REC · EDIT | Grow / rest · freeze · the next chord |
 | HOME · ENV · ARP · LFO · SEQ · FX · GLO · SEL | The pages: Garden, Pad, Bells, Bass, Pulse, Space, Setup, Colour; KNOB 1–4 set their values |
-| The page's button again | Its next layer: HOME the **Mixer**, then the **EQ**; ENV, ARP, LFO, SEQ the layer's **texture**; FX the **Master**, then **Live**; GLO **Visuals** (the whole screen) |
-| On the EQ | KNOB 1–4 the bands' gain; HOME held + a knob its frequency; HOME + EDIT flat. Global, saved |
-| Keys, on Live | Played while held: repeats (1/4 to 1/32, triplet), stops, reverse, pitch down, drums alone, crush, gate; never saved |
+| The page's button again | Its next layer: HOME the **Mixer**, then the **EQ**; ENV, ARP, LFO the layer's **texture**; SEQ the **Drum texture**, then the **Drum EQ**; FX the **Master**, then **Live**; GLO **Visuals** (the whole screen) |
+| On either EQ | KNOB 1–4 the bands' gain; HOME held + a knob its frequency; HOME + EDIT flat. The EQ is global, the Drum EQ the piece's; both saved |
+| Bells, KNOB 4 | The **Voice**: Bells, Piano, Felt (the piece's, saved) |
+| Keys, on Live | Played while held: repeats (1/4 to 1/32, triplet), **Slow** (and Slow fast), reverse, pitch down, drums alone, crush, gate; Slow plays over any other key; never saved. The screen is a record turning with the sound |
 | SELECT | The previous or next page (its first layer); with HOME held, the tempo |
-| ALGORITHM · PRESETS | The mode · the piece (eight, two an era) |
+| ALGORITHM · PRESETS | The mode (on Visuals: the scene) · the piece (eight, two an era) |
 | OCT− / OCT+ | The bells' octave |
 | SAVE | Saves; held, puts the piece back to its recipe (and Live to neutral) |
 | REC held while switching on | Update mode (fm1-base's: the installer reaches it) |
@@ -56,7 +57,7 @@ Every pull request builds the package and runs all of this in CI (`.github/workf
 
 ## Credits
 
-HALF-LIGHT is Charles Vestal's AMB-1 with four eras added: the engine, the garden, the pages, the screen reader
+HALF-LIGHT by CONEX is Charles Vestal's AMB-1 with four eras added: the engine, the garden, the pages, the screen reader
 and the project are his. AMB-1's idea comes from Brian Eno's generative music (*Music for Airports*, *Discreet
 Music*). The reverb is Jon Dattorro's plate ("Effect Design, Part 1", JAES 1997), as in
 [FoMni-1](https://github.com/charlesvestal/fm1-fomni). It is built on [fm1-base](https://github.com/charlesvestal/fm1-base)

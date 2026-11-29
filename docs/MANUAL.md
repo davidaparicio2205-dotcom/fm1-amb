@@ -1,4 +1,4 @@
-# HALF-LIGHT
+# HALF-LIGHT by CONEX
 
 HALF-LIGHT turns your M-VAVE FM-1 into a generative ambient machine in four eras, two pieces each. Switch it on
 and it plays by itself: breathing pads, soft bells on tape loops of different lengths, a deep sustained bass and
@@ -258,7 +258,10 @@ Setup, Colour.
 - **Density** sets how many notes each loop holds, from none at 0 to five at the top. You'll hear
   the change as each loop comes round.
 - **Tone** goes from round and softly struck to a long metallic clang.
-- **Octave** moves the bells up to two octaves down or up. OCT− and OCT+ do the same.
+- **Voice** (v2.3) chooses the bells' voice: **Bells** (each piece's own), **Piano** (a natural piano, close and warm)
+  or **Felt** (a felt piano: a muted hammer, darker, softer, the mechanism heard). It's the piece's, and saved.
+- **OCT− and OCT+** move the bells (or the piano) up to two octaves down or up. Until v2.2 the fourth knob did the
+  same.
 
 ### LFO: Bass
 
@@ -333,10 +336,10 @@ for a second and the card explains that layer.
 |---|---|---|---|
 | HOME | Garden: Tempo, Evolve, Motion, Drift | **Mixer**: Pad, Bells, Bass, Pulse | **EQ**: Low, Low mid, High mid, High |
 | ENV | Pad: Level, Swell, Bright, Voice | **Pad texture**: Cutoff, Width, Air, Attack | |
-| ARP | Bells: Level, Density, Tone, Octave | **Bell texture**: Decay, Metal, Stutter, Spread | |
+| ARP | Bells: Level, Density, Tone, Voice | **Bell texture**: Decay, Metal, Stutter, Spread | |
 | LFO | Bass: Level, Octave, Glide, Fifth | **Bass texture**: Drive, Cutoff, Sub, Grain | |
-| SEQ | Pulse: Level, Pattern, Swing, Hats | **Drum texture**: Kick, Snare, Hat decay, Crush | |
-| FX | Space: Echo, Echo time, Reverb, Size | **Master**: Stop, Repeat, Res, Drive | **Live**: Mix, Decay, Wash, DJ filter |
+| SEQ | Pulse: Level, Pattern, Swing, Hats | **Drum texture**: Kick, Snare, Hat decay, Crush | **Drum EQ**: Low, Low mid, High mid, High |
+| FX | Space: Echo, Echo time, Reverb, Size | **Master**: Slow, Repeat, Res, Drive | **Live**: Mix, Decay, Wash, DJ filter |
 | GLO | Setup: Root, Tune, MIDI out, Lights | **Visuals**: Speed, Complexity, Zoom, Reactivity | |
 | SEL | Colour: Chorus, Phaser, Cuts, Room | | |
 
@@ -372,17 +375,26 @@ the piece: every piece plays through it, it's saved, and holding SAVE (the piece
 
 The whole screen becomes a moving figure, and nothing else: no header, no knobs. It's geometry that keeps drawing
 itself: tunnels of polygons, Sierpinski's triangle and carpet zooming in forever, Koch's snowflake, Pythagoras' tree,
-kaleidoscopes, spirograph curves, and flat toy dials. Each era draws it its own way:
+kaleidoscopes, spirograph curves, and flat toy dials. Now and then (v2.3) it turns to 3D wireframes: nested cubes, a
+torus, an icosahedron, a terrain you fly over, a tunnel in perspective. Each era draws it its own way:
 - **After Dark:** white hairlines on black, slow, with film grain.
 - **Long Glow:** neon lines with a glow, breathing with the bass.
 - **Clean Signal:** ink on white, in perfect mirror symmetry, with clean cuts.
 - **Cut & Paste:** ink on paper, the screen cut into blocks that shift and swap on the beat.
 
-The music moves it:
+The whole music moves it, each part its own way:
 - **A chord change:** the figure mutates. Every few chords, a new kind of figure.
-- **The kick:** a small push.
-- **The layers:** the pad lights the lines, the bass weighs them, the bells spark.
-- **The cuts and Live:** glitches.
+- **The kick:** a small push and a turn. **The snare:** a flash. **The hats:** a shimmer.
+- **Each bell or piano note:** a burst of sparks.
+- **The pad's swells:** the figure breathes. **The bass:** heavier lines, one more level of detail.
+- **The cuts and Live:** glitches. **Slow** slows the whole page with the tape.
+- **The DJ filter:** its low-pass dims the lines, its high-pass thins them.
+
+**ALGORITHM** on this page changes the scene: the next figure, or the last. It doesn't touch the mode here; leave
+Visuals and it's the mode again.
+
+**PLAY to rest:** the figure fades with the sound to nearly black, with only small sparks now and then. Play again
+and it grows back.
 
 The knobs (saved, the same in every piece):
 - **Speed:** how fast it moves.
@@ -417,17 +429,32 @@ All of them start where the piece already sounds. A centred value (0) or the mid
   - **Snare** makes it darker (−) or brighter (+).
   - **Hat decay** shortens or lengthens both hats.
   - **Crush** brings the drums down to fewer bits and a lower rate.
+  - With a piano voice, the bell texture works on the piano: **Decay** its ring, **Metal** the strings' stiffness
+    (brighter, more metallic), **Stutter** and **Spread** as for the bells; the Bells page's **Tone** is the hammer's
+    hardness.
+
+### The Drum EQ (SEQ, three times)
+
+The drums' own EQ (v2.3), the piece's, saved with it. It works like the EQ, on the drums alone:
+- **Low** (a shelf, 63 Hz, 40–160 Hz): the kick's thump.
+- **Low mid** (a bell, 250 Hz, 100 Hz–1 kHz): the snare's body.
+- **High mid** (a bell, 3.5 kHz, 1–8 kHz): the attack.
+- **High** (a shelf, 10 kHz, 5–16 kHz): the hats and the air.
+- ±12 dB; 0 is off. **Hold HOME and turn a knob** for its frequency; **HOME + EDIT** sets it flat.
+- The screen shows the curve, small, with the drums' level by band behind it. The reverb and the snare's room take
+  the drums before this EQ, so a cut of the highs leaves their tail as it was.
 
 ### The Master (FX, twice)
 
 The whole mix, at the end.
-- **Stop** slows the whole song down, and keeps it there: a little for a slower, deeper song, all the way for a
-  crawl. Back to Off, it spins up again. It is Live's Stop on a knob, so it stays where you leave it.
+- **Slow** (called Stop until v2.2) slows the whole song down, and keeps it there: a little for a slower, deeper
+  song, all the way for a crawl. Back to Off, it spins up again. It is Live's Slow on a knob, so it stays where you
+  leave it.
 - **Repeat** holds a repeat from a knob (Off, 1/4, 1/8, 1/16, 1/32) until you turn it back to Off.
 - **Res** is the resonance of the DJ filter (on Live). The level comes down as it rises, so the peak never jumps out.
 - **Drive** saturates the mix, its level kept near the piece's.
 - The screen draws the filter's curve live, as the DJ filter moves it.
-- Stop and Repeat are played, not saved, like Live: they are Off again after switching on, a change of piece and
+- Slow and Repeat are played, not saved, like Live: they are Off again after switching on, a change of piece and
   SAVE held. The high-pass and low-pass are the DJ filter's now (until v2.1 they had knobs here; a project saved with
   them on loads with them open).
 
@@ -444,31 +471,38 @@ it's back to neutral after switching on, after a change of piece, and after SAVE
 | A3 | Repeat 1/16 |
 | B3 | Repeat 1/32 |
 | C4 | Repeat 1/8 triplet |
-| D4 | Stop: the tape slows to a crawl |
-| E4 | Stop, fast |
+| D4 | Slow: the tape slows to a crawl |
+| E4 | Slow fast |
 | F#3 | Repeat 1/8, reversed |
 | G#3 | Repeat 1/8, gliding down an octave |
 | A#3 | Repeat 1/16 of the drums alone (the rest plays on) |
 | C#4 | Repeat 1/16, crushed |
 | D#4 | Gate: the sound cut on every other 32nd |
 
-- **The Live page shows these keys** with each one named and the one playing lit.
-- **Several keys held:** the last one pressed plays. Let it go, and the one before plays again if you still hold it.
+- **The Live page is a record** (v2.3) that turns with the sound: Slow brakes it, a repeat lights the stretch it
+  plays and the record jumps back to its start at every pass, Reverse turns it backwards, Pitch down slows it, Gate
+  blinks it, Crush draws it in blocks, Wash hazes it. The keys are a small map at the right, the ones held lit.
+- **Slow plays over everything else:** hold Slow with a repeat, Reverse, Crush, Gate or any other key, and both
+  play; Slow last, as a turntable's brake. Wash, Mix, Decay and the DJ filter keep working under it.
+- **Several other keys held:** the last one pressed plays. Let it go, and the one before plays again if you still
+  hold it.
 - **MIDI notes do the same** on this page (F3 is note 53).
 - **The repeats:**
   - 1/16, 1/32 and the triplet come from their own buffer and leave the echo alone.
   - 1/4 and 1/8 borrow the echo's tape. The echo fades while they play and comes back afterwards, without its old
     tail.
   - A repeat needs the garden growing: it starts on the pulse.
-- **Stop** keeps slowing while you hold it. Let go and it spins back up and joins the live sound within a fifth of a
-  second.
+- **Slow** keeps slowing while you hold it, down to a crawl, and never jumps: held long, the tape plays on through
+  what it holds, ever slower. Let go and it spins back up as it joins the live sound, within 60 ms.
+- **Slow on the Master's knob, part way:** a slower tape that keeps playing; every second or two it is spliced to the
+  newest sound through a short crossfade.
 
 The four knobs:
 - **Mix** sets how much of the repeat you hear over the live sound (100: the repeat alone).
 - **Decay** makes each pass of the repeat quieter.
 - **Wash** sends the whole mix into the reverb and holds it longer, the level about the same.
 - **DJ filter** is one knob: left closes the low-pass, right opens the high-pass, the middle (Flat) is neutral. It
-  moves the Master's filters, with the Master's Res.
+  moves the Master's filters, with the Master's Res. Its cell in the knob strip draws the cut, small and live.
 
 ### When the FM-1 is busy
 
@@ -515,16 +549,17 @@ never sees it.
 ## 10. Saving
 
 HALF-LIGHT keeps all eight pieces in the FM-1's memory, each as you left it: the knobs, the scale,
-the tempo, the pad's sound and the bells' octave, plus Tune, MIDI out and Lights.
+the tempo, the pad's sound, the bells' octave and voice and the Drum EQ, plus Tune, MIDI out and Lights.
 
-- HALF-LIGHT saves by itself a few seconds after a change, but only while it rests. Writing to the
-  memory interrupts the sound for a moment, so it never saves while the garden grows. A dot at the
-  top of the screen means there are unsaved changes.
+- HALF-LIGHT saves by itself a few seconds after a change, but only while it rests and only once the sound has died
+  away (v2.3: the reverb's tail too, not the pad alone). Writing to the memory interrupts the sound for a moment, so
+  it never saves while anything can be heard. A dot at the top of the screen means there are unsaved changes.
 - Press SAVE to save now, whether it's playing or not.
 - Hold SAVE for 1.5 s to put the piece back to its recipe. That isn't saved until the next save,
   so if you switch off before then, your version comes back.
 - Each piece keeps its textures, Master and Cuts with it. Live is never saved.
 - The EQ and the Visuals' knobs are yours, not a piece's: saved once for all eight.
+- Coming from v2.2: everything is kept; the Drum EQ starts flat and the bells keep their voice.
 - Coming from v2 or v2.1: everything is kept, and the EQ starts flat.
 - Coming from the eras before v2 (the previous HALF-LIGHT): everything is kept as you left it. The new values
   (textures, Master, Cuts) start from each piece's recipe, which sounds as before. The exception is Cuts, the era's
@@ -603,7 +638,8 @@ Each piece has its own values (`app/dsp/amb.c`, `PIECES`). These are Monochrome'
 | Bells | Level | 0–100 | 34 |
 | Bells | Density | 0–100 (0 to 5 notes a loop) | 25 |
 | Bells | Tone | 0–100 | 30 |
-| Bells | Octave | −2 – +2 | 0 |
+| Bells | Voice | Bells, Piano, Felt | Bells |
+| Bells (OCT− / OCT+) | Octave | −2 – +2 | 0 |
 | Bass | Level | 0–100 | 44 |
 | Bass | Octave | −1 – +1 | 0 |
 | Bass | Glide | 0–100 (20 ms – 1.2 s) | 30 |
@@ -621,6 +657,7 @@ Each piece has its own values (`app/dsp/amb.c`, `PIECES`). These are Monochrome'
 | Colour | Cuts | 0–100 | 10 |
 | Colour | Room | 0–100 | 0 |
 | Mixer | Pad, Bells, Bass, Pulse | 0–100 | the layers' Levels |
+| Drum EQ | Low, Low mid, High mid, High | −12 – +12 dB (half dB) at 63 Hz, 250 Hz, 3.5 kHz, 10 kHz | 0 dB |
 | Pad texture | Cutoff | −50 – +50 (±2 octaves) | 0 |
 | Pad texture | Width | 0–100 | 50 |
 | Pad texture | Air | 0–100 | Off |
@@ -660,7 +697,7 @@ Each piece has its own values (`app/dsp/amb.c`, `PIECES`). These are Monochrome'
 HALF-LIGHT is free software under the Mozilla Public License 2.0. If you share a changed version,
 share the source of the files you changed too.
 
-- HALF-LIGHT is a fork of **AMB-1** by Charles Vestal ([charlesvestal/fm1-amb](https://github.com/charlesvestal/fm1-amb)):
+- HALF-LIGHT by CONEX is a fork of **AMB-1** by Charles Vestal ([charlesvestal/fm1-amb](https://github.com/charlesvestal/fm1-amb)):
   its engine, garden, pages, screen reader and project are his. The eras (sounds, recipes, screens) are this fork's.
 - AMB-1's idea comes from Brian Eno's generative music: *Music for Airports*' tape loops of unequal
   length, and the echo and tape-delay chain of *Discreet Music*.
