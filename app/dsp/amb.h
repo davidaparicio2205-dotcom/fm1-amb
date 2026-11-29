@@ -98,6 +98,9 @@ void en_panic(void);                           /* everything quiet, now */
 void en_regrow(void);                          /* a new piece: fresh loops, the home chord */
 void en_duck(void);                            /* v2.3: the output down (15 ms) before the commands after it, then up
                                                 * (30 ms): a piece's change, all its settings at once, without a click */
+void en_hold(int on);                          /* v2.4.1: the output down (15 ms) and held at silence while on, back
+                                                * (30 ms) when off: a save's flash erase, unheard */
+extern volatile uint8_t en_held;               /* the output held at silence (the hold reached it) */
 /* LIVE on the keyboard (v2.1): what the key held now plays, momentarily; EN_LK_NONE lets go (back to the live sound on
  * the grid). And LIVE's two continuous amounts, 0..100: the repeat's mix (100: the repeat alone) and its decay (each
  * pass quieter). None of it is kept. */

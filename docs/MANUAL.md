@@ -115,7 +115,7 @@ The drawing at the top shows every control. Here they are in more detail.
 | KNOB 1–4 | Set the four values on the screen. A few clicks always move one step at a time, and a quick turn speeds up, so half a turn sweeps the whole range. |
 | OCT− / OCT+ | Move the bells down or up an octave, up to two either way, from any page. |
 | MASTER | Sets the volume. |
-| SAVE | Saves all eight pieces. Hold it for 1.5 s to put the piece back to its recipe. |
+| SAVE | Saves all eight pieces. While it plays, the sound dips for a moment and comes back (v2.4.1: the save is unheard). Hold it for 1.5 s to put the piece back to its recipe. |
 
 To find out what a button does, hold it for a second (any button but PLAY), and a card explains it.
 A key, a knob or another button puts the card away, and letting go does nothing else.
