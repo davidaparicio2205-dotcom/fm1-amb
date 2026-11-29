@@ -2416,7 +2416,7 @@ static float gate_g = 1.0f;
  * stop; let go, it spins up (40 ms) and crossfades back to the live sound (20 ms). When the reading would run out of
  * tape it jumps back near the writing through a 3 ms dip: never a silence that stays */
 static struct {
-    uint8_t on, fast;                            /* fast: the quick stop (a key's) */
+    uint8_t on, fast, held;                      /* fast: the quick stop (a key's); held: Stop now, knob or key */
     int16_t dip;                                 /* samples left of a re-catch's dip (128: out, jump, in) */
     float rd, spd, mix;                          /* the read frame, the speed (1 .. 0.05), live (0) .. tape (1) */
 } tstop;
@@ -2471,6 +2471,7 @@ static void live_chunk(uint32_t n)               /* once a chunk: who has the ta
     const int want = lk >= 0 ? LK_SIZE[lk] : par[P_REPEAT],
               stop = lk == EN_LK_STOP || lk == EN_LK_STOPF ? 100 : par[P_TSTOP];
     tstop.fast = lk == EN_LK_STOPF;
+    tstop.held = stop > 0;
     const int need_tape = stop > 0 || want == 1 || want == 2;
     if (need_tape || tape_hold) {
         if (need_tape) {                         /* the echo fades out (50 ms), then the tape is LIVE's */
@@ -2566,7 +2567,7 @@ static inline void live_sample(float *l, float *r)   /* one sample of LIVE: the 
         tstop.rd += 0.5f * tstop.spd;
         if (tstop.rd >= (float)rb_tape.n)
             tstop.rd -= (float)rb_tape.n;
-        if (par[P_TSTOP] > 0)                    /* in: 3 ms; out once spun up again: 20 ms */
+        if (tstop.held)                          /* in: 3 ms; out once spun up again: 20 ms */
             tstop.mix = fm_minf(tstop.mix + XF, 1.0f);
         else if (tstop.spd > 0.98f)
             tstop.mix = fm_maxf(tstop.mix - XF * 0.15f, 0.0f);

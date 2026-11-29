@@ -336,7 +336,7 @@ for a second and the card explains that layer.
 | ARP | Bells: Level, Density, Tone, Octave | **Bell texture**: Decay, Metal, Stutter, Spread | |
 | LFO | Bass: Level, Octave, Glide, Fifth | **Bass texture**: Drive, Cutoff, Sub, Grain | |
 | SEQ | Pulse: Level, Pattern, Swing, Hats | **Drum texture**: Kick, Snare, Hat decay, Crush | |
-| FX | Space: Echo, Echo time, Reverb, Size | **Master**: HP, LP, Res, Drive | **Live**: Repeat, Stop, Wash, DJ filter |
+| FX | Space: Echo, Echo time, Reverb, Size | **Master**: Stop, Repeat, Res, Drive | **Live**: Mix, Decay, Wash, DJ filter |
 | GLO | Setup: Root, Tune, MIDI out, Lights | | |
 | SEL | Colour: Chorus, Phaser, Cuts, Room | | |
 
@@ -376,11 +376,15 @@ All of them start where the piece already sounds. A centred value (0) or the mid
 ### The Master (FX, twice)
 
 The whole mix, at the end.
-- **HP** (high-pass, 20 Hz to 2 kHz) and **LP** (low-pass, 20 kHz down to 150 Hz). The screen draws their curve
-  live, and the knob strip reads their cutoff in Hz.
-- **Res** is their resonance. The level comes down as it rises, so the peak never jumps out.
+- **Stop** slows the whole song down, and keeps it there: a little for a slower, deeper song, all the way for a
+  crawl. Back to Off, it spins up again. It is Live's Stop on a knob, so it stays where you leave it.
+- **Repeat** holds a repeat from a knob (Off, 1/4, 1/8, 1/16, 1/32) until you turn it back to Off.
+- **Res** is the resonance of the DJ filter (on Live). The level comes down as it rises, so the peak never jumps out.
 - **Drive** saturates the mix, its level kept near the piece's.
-- At HP Off and LP Open, the Master does nothing at all.
+- The screen draws the filter's curve live, as the DJ filter moves it.
+- Stop and Repeat are played, not saved, like Live: they are Off again after switching on, a change of piece and
+  SAVE held. The high-pass and low-pass are the DJ filter's now (until v2.1 they had knobs here; a project saved with
+  them on loads with them open).
 
 ### Live (FX, three times)
 
@@ -419,7 +423,7 @@ The four knobs:
 - **Decay** makes each pass of the repeat quieter.
 - **Wash** sends the whole mix into the reverb and holds it longer, the level about the same.
 - **DJ filter** is one knob: left closes the low-pass, right opens the high-pass, the middle (Flat) is neutral. It
-  moves the Master's own filters, with their resonance.
+  moves the Master's filters, with the Master's Res.
 
 ### When the FM-1 is busy
 

@@ -2,7 +2,8 @@
 # Copyright (C) 2026 David (davidaparicio2205-dotcom)
 """v2.1, the tape stop never hangs (it fell silent and stayed so): the engine's own render (tests/host/render.c),
 Static Folk, the stop at 100 for 30 s and let go, 100 times in a row; and once, after running out of tape, eased to a
-slower but audible speed (30) instead of let go. Each time the sound must be back within 300 ms (10 ms windows within
+slower but audible speed (30) instead of let go. And the Stop keys (Live's D4 and E4) play the same stop as the knob
+(they did not before: the knob alone let it be heard). Each time the sound must be back within 300 ms (10 ms windows within
 10 dB of the piece's level before the stop), nothing non-finite, no click (the largest sample-to-sample step at most
 twice the piece's own without any stop), and never a silence that stays.
 
@@ -52,6 +53,18 @@ def windows(wav):
                 step = abs(x - prev)
             prev = x
     return rms, step / 32768.0, n
+
+
+def mono(wav):
+    w = wave.open(wav)
+    a = array.array("h")
+    a.frombytes(w.readframes(w.getnframes()))
+    return [(a[i] + a[i + 1]) * 0.5 / 32768.0 for i in range(0, len(a), 2)]
+
+
+def rms_diff(a, b, t0, t1):
+    k0, k1 = int(t0 * SR), int(t1 * SR)
+    return math.sqrt(sum((a[k] - b[k]) ** 2 for k in range(k0, k1)) / (k1 - k0))
 
 
 def db(x):
@@ -108,6 +121,24 @@ def main():
     seg = rms[k0 + 30:k0 + 500]
     if not seg or max(db(x) for x in seg) < db(before) - 30.0:
         fails.append("eased from a full stop to 30: still silent after 5 s")
+    # the Stop keys: held, the same stop as the knob at 100 (EN_LK_STOP 5, EN_LK_STOPF 6)
+    seg = []
+    for name, args in (("base", []), ("knob", ["--at", f"{LEAD}:{P_TSTOP}=100", "--at", f"{LEAD + 3.0}:{P_TSTOP}=0"]),
+                       ("key", ["--at", f"{LEAD}:key=5", "--at", f"{LEAD + 3.0}:key=-1"]),
+                       ("fast", ["--at", f"{LEAD}:key=6", "--at", f"{LEAD + 3.0}:key=-1"])):
+        wav = os.path.join(tmp, name + ".wav")
+        render([f"{LEAD + 5.0}"] + args, wav)
+        seg.append(mono(wav))
+        os.remove(wav)
+    base, knob, key, fast = seg
+    stopped = rms_diff(base, knob, LEAD + 0.5, LEAD + 3.0)
+    for name, x, same in (("Stop (D4)", key, True), ("Stop fast (E4)", fast, False)):   # (the fast one: its own curve)
+        heard = rms_diff(base, x, LEAD + 0.5, LEAD + 3.0)
+        off = rms_diff(knob, x, LEAD + 0.5, LEAD + 3.0)
+        print(f"tape stop: the key {name}: {db(heard):.1f} dB from the piece, {db(off):.1f} dB from the knob's stop "
+              f"(the knob {db(stopped):.1f} dB from the piece)")
+        if heard < 0.5 * stopped or (same and off > 0.1 * stopped):
+            fails.append(f"the key {name} held does not play the stop")
     print(f"tape stop: {CYCLES} stops of {HOLD:.0f} s, back within {worst * 1000:.0f} ms at worst; the largest step "
           f"{step:.3f} (the piece's own {step0:.3f})")
     for f in fails[:12]:

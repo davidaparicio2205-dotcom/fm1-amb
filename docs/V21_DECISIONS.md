@@ -92,3 +92,14 @@ changes the sound least and carries the least risk.
     now also the screen's order, top to bottom.
 23. **The values are in capitals in the cells.** Their large font holds capitals, digits and punctuation only
     (`gen_font.py:40`), so "Rhodes" reads "RHODES". Anything that would not fit falls back to the smaller font.
+
+## After v2.1: the Stop keys, and Stop on the Master
+
+24. **The Stop keys (D4, E4) did not stop the sound on the FM-1.** The stop ran, but the mix into it only opened while
+    the Stop *knob* was above 0, and a key does not move the knob. The tape stop test now holds both keys too, and
+    checks D4 against the knob at 100: before the fix the key left the piece unchanged, after it they are identical.
+25. **The Master's first two knobs are Stop and Repeat.** The player wanted the slower song back (v2's Stop knob held at
+    a middle value) and the DJ filter alone for the high-pass and low-pass. Stop and Repeat are LIVE's (never saved),
+    so the project format stays 6.
+26. **HP and LP start neutral.** With no knob left for them, a value saved by v2 or v2.1 would stay stuck, so they are
+    opened when a piece is taken and at every start. The recipes never set them, so every piece sounds as before.

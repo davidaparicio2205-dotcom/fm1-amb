@@ -1,0 +1,21 @@
+# v2.2: the Master's first two knobs are LIVE's Stop and Repeat, held from a knob (a slower song, a held repeat); the
+# HP and LP are the DJ filter's on LIVE. Stop and Repeat are played, never kept: neutral after a SAVE and a restart
+wait 2000
+tap FX
+tap FX
+expect view 13
+shot master_stop.png
+spin K1 6
+expect par55 6
+spin K2 2
+expect par54 2
+expect dirty 0
+spin K2 -2
+expect par54 0
+tap SAVE
+reboot
+wait 300
+expect par55 0
+expect par54 0
+expect par33 0
+expect par34 100

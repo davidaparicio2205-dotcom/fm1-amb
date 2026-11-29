@@ -11,6 +11,9 @@ project_t proj;
 const char *piece_name(int i) { return en_piece_name(i); }
 
 static int global_par(int p) { return p == P_TUNE || p == P_MIDI; }
+/* not kept in play: LIVE's, and the master's HP and LP (v2.2: no knob of their own any more, the DJ filter plays them;
+ * a value saved before would stay stuck, so they start neutral) */
+static int neutral_par(int p) { return en_param_live(p) || p == P_HPF || p == P_LPF; }
 
 static void recipe(int i, slot_t *s) { en_piece(i, s->par, &s->pool); }
 
@@ -18,7 +21,7 @@ static void take(const slot_t *s)                /* a piece's settings into play
 {
     int p;
     for (p = 0; p < P_NPARAMS; p++)
-        if (en_param_live(p))
+        if (neutral_par(p))
             proj.par[p] = en_param_info(p)->def;
         else if (!global_par(p))
             proj.par[p] = s->par[p];
@@ -199,7 +202,7 @@ int project_load(void)
     proj = buf.now;
     if (n >= 8 && project_valid()) {
         for (n = 0; n < P_NPARAMS; n++)          /* LIVE: neutral at every start */
-            if (en_param_live(n))
+            if (neutral_par(n))
                 proj.par[n] = en_param_info(n)->def;
         return 0;
     }

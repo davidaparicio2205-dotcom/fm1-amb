@@ -7,7 +7,8 @@
  * fundamental, the bass's attack and sustain, and how alike the pulse's bars are. Also the engine's host CPU time.
  *
  *   render PIECE SECONDS [--wav OUT.wav] [--solo pad|bells|bass|pulse] [--mode M] [--master Q12] [--json OUT.json]
- *          [--set P=V ...] [--at T:P=V ...] [--cuts-off] [--fake-load L]   (parameter P, amb.h's P_*, at V; --at: from T seconds on)
+ *          [--set P=V ...] [--at T:P=V ...] [--cuts-off] [--fake-load L]   (parameter P, amb.h's P_*, at V; --at: from T seconds on;
+ *          --at T:key=A: LIVE's key A, amb.h's EN_LK_*, held from T, -1 lets go)
  *
  * The metrics go to stdout (and OUT.json) as one JSON object. tools/render_all.sh runs every piece; tools/metrics.py
  * makes the table and checks the targets (docs/ERA_BIBLE.md, Acceptance). */
@@ -165,7 +166,7 @@ int main(int argc, char **argv)
             const char *t = argv[++a], *c = strchr(t, ':'), *e = strchr(t, '=');
             if (c && e) {
                 at_f[nat] = (long)(atof(t) * SR);
-                at_p[nat] = atoi(c + 1);
+                at_p[nat] = strncmp(c + 1, "key", 3) ? atoi(c + 1) : -1;   /* T:key=A: a LIVE key (-1 lets go) */
                 at_v[nat++] = atoi(e + 1);
             }
         } else if (!strcmp(argv[a], "--solo") && a + 1 < argc) {
@@ -221,8 +222,12 @@ int main(int argc, char **argv)
         int n = 256, j;
         clock_t t0 = clock();
         for (j = 0; j < nat; j++)
-            if (at_f[j] >= done && at_f[j] < done + n)
-                en_set(at_p[j], at_v[j]);
+            if (at_f[j] >= done && at_f[j] < done + n) {
+                if (at_p[j] < 0)
+                    en_live_key(at_v[j]);
+                else
+                    en_set(at_p[j], at_v[j]);
+            }
         en_render(buf, (uint32_t)n, (uint32_t)master);
         {
             uint32_t s2 = en_chord_root;
