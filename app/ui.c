@@ -1341,6 +1341,13 @@ static void sp_page(int all)
         sp_int(plat_cpu_pct());
         sp_cat("%");
     }
+#if HL_DIAG
+    if (ui.view == V_VIS || ui.view == V_SETUP) {   /* the diagnostics build: the frame rate too */
+        sp_cat(". ");
+        sp_int(vis.fps);
+        sp_cat(" fps");
+    }
+#endif
     if (batt_words(batt())) {
         sp_cat(". ");
         sp_cat(batt_words(batt()));

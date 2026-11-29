@@ -621,6 +621,15 @@ static void draw_visuals(void)
             g_glitch(era == 3 ? fm_maxf(gv.glitch, 0.25f) : gv.glitch, era == 3);
         if (s)
             g_overlay();
+#if HL_DIAG
+        if (!s) {                                /* the diagnostics build: the page's own frame rate, top left */
+            char t[12];
+            itoa_u(vis.fps, t);
+            cv_round(2, 2, 44, 14, 4, K_PANEL);
+            cv_text(6, 2, &FONT_XS, t, K_TEXT);
+            cv_text(24, 2, &FONT_XS, "fps", K_DIM);
+        }
+#endif
         cv_blit(0, (uint32_t)gs_y0);
     }
     cv_oy = cv_y0 = 0;
