@@ -431,7 +431,7 @@ All of them start where the piece already sounds. A centred value (0) or the mid
 - **Drum texture.**
   - **Kick** makes it longer and deeper (+) or shorter and higher (−): its shape, not its level (the drums' level is
     the Pulse page's Level, or the Mixer's Pulse). Since v2.4.2 the kick has a short click at its start and more of
-    its upper body, 3 dB louder, so it's heard in every pattern.
+    its upper body, 3 dB louder, and the snare (+4 dB) and the hats (+8 dB) sit where they're heard.
   - **Snare** makes it darker (−) or brighter (+).
   - **Hat decay** shortens or lengthens both hats.
   - **Crush** brings the drums down to fewer bits and a lower rate.
