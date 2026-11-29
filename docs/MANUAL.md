@@ -429,7 +429,9 @@ All of them start where the piece already sounds. A centred value (0) or the mid
   - **Sub** sets how much of its sub-octave.
   - **Grain** adds the 4th and 5th harmonics, a reedy buzz.
 - **Drum texture.**
-  - **Kick** makes it longer and deeper (+) or shorter and higher (−).
+  - **Kick** makes it longer and deeper (+) or shorter and higher (−): its shape, not its level (the drums' level is
+    the Pulse page's Level, or the Mixer's Pulse). Since v2.4.2 the kick has a short click at its start and more of
+    its upper body, 3 dB louder, so it's heard in every pattern.
   - **Snare** makes it darker (−) or brighter (+).
   - **Hat decay** shortens or lengthens both hats.
   - **Crush** brings the drums down to fewer bits and a lower rate.

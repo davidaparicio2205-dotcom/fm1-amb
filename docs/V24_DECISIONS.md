@@ -160,3 +160,22 @@ the sound least and carries the least risk.
     (`hl_diag.save_xruns`, and Setup's foot says "xruns N and M saving"), so the music's own count stays honest: 0.
 26. **Tests:** `amb_test` (held at silence within 30 ms, a piece's duck under it doesn't let it up, back after), the
     scenario `savequiet.amb` (held, saved, kept over a restart, twice in a row, SAVE held still the recipe).
+
+## v2.4.2: the kick heard (asked after v2.4.1)
+
+27. **"The kick barely sounds in any pattern, even with Kick at its top"** (on headphones). The kick was v2.2's, sample
+    for sample (checked), and nothing of v2.4 touches it: the drum EQ barely on and off give the same, and the EQs'
+    protection never acts at these levels (the peak before the limiter 0.68, its line 0.85). Two things explain it:
+    - **The Kick knob is its shape, not its level** (longer and deeper, or shorter and higher): turning it up makes the
+      kick lower and longer, if anything less present. The MANUAL now says so.
+    - **v2.2's kick is a pure sine falling to the root, with 0.4 of its second harmonic and no attack:** round and soft
+      next to the pad.
+28. **The player chose "more attack", not deeper:**
+    - a click at the kick's start: noise with its low part taken away, gone in about 3 ms, at 0.35 of the hit's
+      strength (its own random sequence: the hats stay as they were);
+    - the second harmonic twice v2.2's (0.8): 80..130 Hz, what the ear takes as the kick;
+    - the whole kick 3 dB up.
+    In the mix: 0.5 to 0.9 LUFS more where there are drums, the limiter clear (at most 0.008 % at the master's top).
+    `HL_V22` switches it off, so the null test still proves everything else v2.2's, the drums included.
+29. **Test:** `tests/host/kick_test.sh` (in `run_tests.sh`): against v2.2's kick, the drums alone, its body +3 dB, 100 to
+    160 Hz +3.3 to +4.2 dB, the click +22.8 dB at 4 kHz in Monochrome (no hats there), the limiter clear in the mix.

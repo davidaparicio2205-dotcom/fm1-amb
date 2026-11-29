@@ -425,6 +425,13 @@ volatile float en_pad_amp[EN_NPAD];
 #ifdef EN_HOST
 en_host_stats_t en_host;
 #endif
+#ifndef HL_V22                                   /* the null test's switch: v2.3's and v2.4's chosen sound changes off */
+#define HL_V22 0
+#endif
+#define KICK_GAIN (1.25f * 1.4125f)              /* (v2.2's 1.25, +3 dB) */
+#define KICK_H2 0.8f                             /* (v2.2's 0.4) */
+#define KICK_CLICK 0.35f                         /* the click's level, a full-strength hit */
+#define KICK_CLICK_DEC 0.99247f                  /* exp(-1 / (3 ms)) a sample */
 static int16_t par[P_NPARAMS];
 int en_get(int p) { return p >= 0 && p < P_NPARAMS ? par[p] : 0; }   /* v2.4: the engine's own (the diagnostics) */
 static uint32_t pool = 0xAADu;                  /* Ionian until told */
@@ -1099,6 +1106,10 @@ static void drum_fire(int d, float vel)
     switch (d) {
     case 0: {                                   /* thump: the piece's root, low, falling into place */
         float f = mtof((float)kick_note());
+#if !HL_V22
+        v->idx = KICK_CLICK * vel;               /* (v2.4.2: its click, rising from nothing) */
+        v->x2 = 0.0f;
+#endif
         v->note = DRUM_GM[0];
         if (par[P_KICK])                         /* Kick: longer and deeper (+), shorter and higher (-): 3 semitones */
             f *= fm_exp2f(-(float)par[P_KICK] * 0.005f);
@@ -1841,9 +1852,6 @@ static float ph_z[2][4], ph_fb[2], ph_lfo;
  * subtracting part of a band-pass at 2.6 kHz (Q 0.6) from each side. Below, nothing changes; nor for a band too quiet
  * to hear (under -40 dB of the pad). HL_V22: the null test's switch, v2.3's chosen change to the
  * sound off (this; v2.4 took the drums' weight back out) */
-#ifndef HL_V22
-#define HL_V22 0
-#endif
 #ifndef TAME_OVER
 #define TAME_OVER 3.0f                           /* dB over the band's own 30 s */
 #endif
@@ -2377,7 +2385,10 @@ static void render_hat(drum_t *v, uint32_t n, float g, float pl, float pr)
 }
 
 /* (v2.3 made the drums deeper, the kick's fundamental and the snare's body up; v2.4 puts them back as v2.2's, the
- * player's choice: the drum EQ is the way to deepen them, docs/V24_DECISIONS.md) */
+ * player's choice: the drum EQ is the way to deepen them, docs/V24_DECISIONS.md)
+ * v2.4.2, the kick heard (the player, on headphones: "the kick barely sounds in any pattern"): not deeper, more attack.
+ * A click at its start (noise, its low part taken away, ~3 ms), its second harmonic twice v2.2's (80..130 Hz: what the
+ * ear and a small speaker take as the kick), and the whole kick 3 dB up. HL_V22: v2.2's, sample for sample */
 static void render_snare(drum_t *v, uint32_t n, float g, float pl, float pr)
 {
     uint32_t j;
@@ -2492,9 +2503,26 @@ static void render_drums(uint32_t n)
     v = &drum[0];                                /* thump: a sine falling to its note */
     if (v->on) {
         float ph = v->ph, inc = v->inc, amp = v->amp, att = v->att;
+#if !HL_V22
+        float ck = v->idx, cl = v->x1, ca = v->x2;   /* v2.4.2: the click's level, its noise's low part, its rise */
+        uint32_t cn = v->mph[0];
+#endif
         for (j = 0; j < n; j++) {
+#if HL_V22
             float x = (sine(ph) + 0.4f * sine(ph * 2.0f)) * amp * att * g * 1.25f;   /* the second harmonic carries it on small
                                                   * speakers */
+#else
+            float x = (sine(ph) + KICK_H2 * sine(ph * 2.0f)) * amp * att * g * KICK_GAIN;
+            if (ck > 1e-4f) {                    /* the click: noise, its low part taken away, gone in ~3 ms */
+                float z;
+                cn = cn * 1664525u + 1013904223u;
+                z = (float)(int32_t)cn * (1.0f / 2147483648.0f);
+                cl += 0.3f * (z - cl);
+                ca += (1.0f - ca) * 0.1f;        /* (rising in ~0.5 ms: an attack, not a step) */
+                x += (z - cl) * ck * ca * g;
+                ck *= KICK_CLICK_DEC;
+            }
+#endif
             dbl[j] += x;
             dbr[j] += x;
             rsend[j] += x * 0.1f;
@@ -2509,6 +2537,12 @@ static void render_drums(uint32_t n)
         v->inc = inc;
         v->amp = amp;
         v->att = att;
+#if !HL_V22
+        v->idx = ck;
+        v->x1 = fm_flush(cl);
+        v->x2 = ca;
+        v->mph[0] = cn;
+#endif
         v->on = amp > 0.0005f;
     }
     render_hat(&drum[1], n, g * 0.2f, 0.6f, 1.0f);    /* closed: a little right */
