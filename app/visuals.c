@@ -700,7 +700,8 @@ static volatile struct {
     uint32_t draw_avg, draw_max, ui_fps;         /* the main band's drawing (ticks, smoothed / at worst), UI frames a s */
     uint32_t guard, guard_max;                   /* the CPU guard's steps now, and at most */
     uint32_t cpu_sum, cpu_n;                     /* (v2.1) the audio load's average since 5 s after the start */
-} hl_diag = {{'H', 'L', 'D', 'I', 'A', 'G', '0', '1'}, 0, 0, 0, 0, 999, 0, {0}, {0}, 0, 0, 0, 0, 0, 0, 0};
+    uint32_t cuts, cut_why, cut_set;             /* (v2.4) the era's cuts begun, why none now, the piece's Cuts */
+} hl_diag = {{'H', 'L', 'D', 'I', 'A', 'G', '0', '1'}, 0, 0, 0, 0, 999, 0, {0}, {0}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 static uint32_t ui_frames;
 
 static void vis_tick(void)                       /* once a frame: the breath, the frame rate */
@@ -730,6 +731,9 @@ static void vis_tick(void)                       /* once a frame: the breath, th
     }
     hl_diag.cpu_max = vis.cpu_max;
     hl_diag.xruns = plat_xruns();
+    hl_diag.cuts = en_cut_total;
+    hl_diag.cut_why = en_cut_why;
+    hl_diag.cut_set = (uint32_t)en_get(P_CUTS);
     hl_diag.fps = vis.fps;
     hl_diag.view = ui.view;
     for (i = 0; i < EN_NPROF; i++) {

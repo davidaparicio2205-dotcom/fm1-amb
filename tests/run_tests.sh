@@ -40,6 +40,9 @@ run slow sh -c "$CC -O2 -ffp-contract=off -std=c99 -DEN_HOST -Iapp/dsp -Ibase/in
     tests/host/render.c app/dsp/amb.c -lm && python3 tests/host/slow_test.py $OUT/render"
 run transitions sh -c "$CC -O2 -ffp-contract=off -std=c99 -DEN_HOST -Iapp/dsp -Ibase/include -o $OUT/render \
     tests/host/render.c app/dsp/amb.c -lm && python3 tests/host/transitions_test.py $OUT/render"
+if git rev-parse -q --verify backup-v22 > /dev/null 2>&1; then   # (v2.4; CI runs it in its null test's step)
+    run cuts sh tests/host/cuts_test.sh backup-v22 120
+fi
 if [ -f $B/halflight.fwsc ]; then
     run ota-entry sh -c "$CC -w -o $OUT/ota_test base/tests/ota_test.c && $OUT/ota_test $B/halflight.fwsc"
     run update-loader sh -c "head -c 100000 $B/halflight.bin > $OUT/old_app.bin && \

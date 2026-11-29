@@ -1,0 +1,40 @@
+# v2.4, the era's cuts through the whole app (the player: "the cuts don't sound any more on the FM-1"): each piece a
+# minute at its recipe, picked with PRESET as a player does, the engine holding the piece's Cuts (enpar52, P_CUTS) and
+# cutting as v2.2's did (cuts: the engine's count since the start, every cut the grid or a shimmer begins; v2.2's own
+# in this simulator 16 23 23 26 42 87 156 239 at each minute's end, these at least 70 % of them); none held off
+# (cutwhy: 0, on a piece whose cuts are the grid's)
+wait 2000
+expect enpar52 10
+wait 60000
+expect cuts >11
+turn PRESET 1
+expect enpar52 20
+wait 60000
+expect cuts >16
+turn PRESET 1
+expect enpar52 8
+wait 60000
+expect cuts >16
+turn PRESET 1
+expect enpar52 10
+wait 60000
+expect cuts >18
+turn PRESET 1
+expect enpar52 30
+wait 60000
+expect cuts >29
+turn PRESET 1
+expect enpar52 45
+wait 60000
+expect cuts >60
+turn PRESET 1
+expect enpar52 55
+wait 60000
+expect cuts >109
+turn PRESET 1
+expect enpar52 60
+wait 60000
+expect cuts >167
+expect cutwhy 0
+expect liveslow 0
+expect liveact -1

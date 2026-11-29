@@ -32,6 +32,17 @@ int app_expect(const char *what, int *got)
         g = en_slow;
     else if (!strcmp(what, "liveheld"))           /* LIVE's keys held, as the UI keeps them */
         g = lv.n;
+    else if (!strcmp(what, "scene"))              /* v2.4: what the main band drew last (modules.c SCN_*: 1 a page's own,
+                                                   * 3 the record (the Master's and Live's), 4 an EQ, 5 the Mixer, 6 a texture) */
+        g = drawn_scene;
+    else if (!strcmp(what, "djbar"))              /* v2.4: the DJ filter's bar was in it (Live's alone) */
+        g = drawn_dj;
+    else if (!strcmp(what, "cuts"))               /* v2.4: the era's cuts begun since the start (the engine's) */
+        g = (int)en_cut_total;
+    else if (!strcmp(what, "cutwhy"))             /* v2.4: why none now (amb.h en_cut_why: 1 off, 2 Slow, 4, 8) */
+        g = en_cut_why;
+    else if (!strncmp(what, "enpar", 5))          /* v2.4: enparN, parameter N as the engine holds it */
+        g = en_get(atoi(what + 5));
     else if (!strcmp(what, "era"))
         g = vis.era;
     else if (!strcmp(what, "dirty"))

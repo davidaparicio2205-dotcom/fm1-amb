@@ -94,3 +94,19 @@ expect par61 0
 expect par62 4
 expect par66 0
 expect vis0 50
+# v2.4: ±15 dB, the knobs progressive (half a dB a detent within 6 dB of flat, a dB beyond), never accelerated
+wait 4000
+tap HOME
+tap HOME
+expect view 15
+spin K3 14
+expect eq2 16
+spin K3 -3
+expect eq2 11
+spin K1 40
+expect eq0 30
+spin K4 -40
+expect eq3 -30
+wait 300
+expect eqdb0 30
+shot eq_max.png

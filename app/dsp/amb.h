@@ -75,6 +75,7 @@ enum {
 static inline int en_param_live(int p) { return p >= P_LIVE0 && p <= P_LIVE1; }
 /* the EQs' frequencies (v2.2's general EQ, v2.3's drum EQ): sixth-octave steps, 40 Hz .. 16 kHz */
 #define EN_EQ_NHZ 53
+#define EN_EQ_MAX 30                                  /* v2.4: both EQs' gains, half dB: +-15 dB (v2.2, v2.3: +-12) */
 extern const uint16_t EN_EQ_HZ[EN_EQ_NHZ];
 enum { EN_BV_BELLS, EN_BV_PIANO, EN_BV_FELT, EN_NBV };   /* the bells' voices */
 typedef struct {
@@ -87,6 +88,7 @@ void en_param_text(int i, int v, char *buf);   /* the value as the screen shows 
 /* commands (main loop -> render) */
 void en_init(void);
 void en_set(int param, int value);
+int en_get(int param);                         /* v2.4: what the engine holds now (the diagnostics) */
 void en_pool(uint32_t pool);                   /* the scale, relative to the root (bit 0 always set) */
 void en_play(int on);                          /* the garden grows / rests (the tails ring on) */
 void en_next(void);                            /* the next chord: on the next bar (now while resting) */
@@ -148,6 +150,8 @@ extern volatile float en_tape_speed;           /* LIVE's tape stop: 1 running ..
 extern volatile uint8_t en_guard;
 extern volatile float en_out_level;           /* v2.3: the output's peak now, held (0..1 of full scale) */
 extern volatile uint8_t en_cut_n;              /* the era's cuts begun so far (wrapping): the Visuals' glitches */
+extern volatile uint32_t en_cut_total;          /* (v2.4) the era's cuts begun since the start (the diagnostics) */
+extern volatile uint8_t en_cut_why;             /* (v2.4) why none now: 1 off, 2 Slow, 4 a repeat, 8 the guard */
 /* v2.2, the general EQ (global, the player's): band 0 low shelf, 1 and 2 peaks, 3 high shelf; gain in half dB
  * (-24..24), frequency in Hz. Flat (all 0) is bit for bit the sound without it */
 void en_eq(int band, int gain_hdb, int hz);

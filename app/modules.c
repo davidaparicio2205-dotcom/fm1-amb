@@ -88,67 +88,32 @@ static void page_mixer(void)
     }
 }
 
-/* the master: the response of the two filters, live (their Hz as they glide, the DJ filter in them), a log grid of
- * 20 Hz .. 20 kHz and -24 .. +12 dB; under it the readings and the drive */
-static void page_master(void)
+/* v2.4: what the main band drew last, for the scenarios (tests/scenarios/fxlayers.amb): which scene, and whether the
+ * DJ filter's bar was in it. The record on the Master and on Live (v2.4), the DJ filter's bar on Live alone */
+enum { SCN_NONE, SCN_PAGE, SCN_CURVE, SCN_RECORD, SCN_EQ, SCN_MIXER, SCN_TEXTURE };
+static uint8_t drawn_scene, drawn_dj;
+
+/* v2.4, the DJ filter small, on Live alone (in place of v2.3's curve in its knob's cell): LP at the left, HP at the
+ * right, lit on the side it cuts, its value between them, and a bar from the middle in the knob's colour, as far as it
+ * is turned */
+static void dj_live(int32_t x0, int32_t y0, int32_t w)
 {
-    float hp, lp, q;
-    int32_t x0 = 10, y0 = 18, w = 220, h = 84, i, py = -1;
-    char t[12];
-    mod_ground("MASTER", "SLOW REP RES DRV");
-    en_master_state(&hp, &lp, &q);
-    cv_rect(x0, y0, w, h, K_BG);
-    for (i = 0; i < 3; i++) {                    /* 100 Hz, 1 kHz, 10 kHz */
-        int32_t gx = x0 + (int32_t)((float)w * (0.3333f * (float)i + 0.2330f));
-        cv_rect(gx, y0, 1, h, K_LINE);
-    }
-    cv_rect(x0, y0 + h / 3, w, 1, K_LINE);       /* 0 dB */
-    cv_rect(x0, y0, w, 1, K_LINE);
-    cv_rect(x0, y0 + h - 1, w, 1, K_LINE);
-    for (i = 0; i <= 60; i++) {                  /* the curve: 61 points, |H| of each 12 dB filter */
-        float f = 20.0f * fm_exp2f((float)i * (9.9658f / 60.0f)), g = 1.0f, db, u, d;
-        int32_t px = x0 + i * w / 60, yy;
-        if (hp > 0.0f) {
-            u = f / hp;
-            d = (1.0f - u * u) * (1.0f - u * u) + u * u / (q * q);
-            g *= u * u * fm_rsqrtf(fm_maxf(d, 1e-9f));
-        }
-        if (lp > 0.0f) {
-            u = f / lp;
-            d = (1.0f - u * u) * (1.0f - u * u) + u * u / (q * q);
-            g *= fm_rsqrtf(fm_maxf(d, 1e-9f));
-        }
-        if (hp > 0.0f || lp > 0.0f)
-            g *= 1.0f / (1.0f + 0.3f * (q - 0.7071f));
-        db = g > 1e-6f ? 20.0f * fm_log2f(g) * 0.30103f : -60.0f;
-        yy = y0 + h / 3 - (int32_t)(fm_clampf(db, -24.0f, 12.0f) * (float)h / 36.0f);
-        if (yy > y0 + h - 2)
-            yy = y0 + h - 2;
-        cv_rect(px, yy, w / 60 + 1, y0 + h - 1 - yy, mix(K_BG, knob_col(1), 4));
-        if (py >= 0)
-            cv_line(px - w / 60, py, px, yy, K_ACC);
-        py = yy;
-    }
-    {   /* the readings: each in its knob's colour */
-        static const uint8_t P[4] = {P_TSTOP, P_REPEAT, P_RES, P_DRIVE};
-        static const char *const N[4] = {"SLOW", "REP", "RES", "DRV"};
-        for (i = 0; i < 4; i++) {
-            int32_t x = 6 + i * 58, e;
-            cv_rect(x, 108, 3, 9, knob_col((int)i));
-            e = cv_text(x + 6, 105, &FONT_XS, N[i], K_DIM);
-            en_param_text(P[i], proj.par[P[i]], t);
-            cv_text(e + 3, 105, &FONT_XS, t, K_TEXT);
-        }
-        /* the drive: a bar, and the soft clip's knee as a tick */
-        cv_rect(6, 126, 228, 4, K_PANEL);
-        if (proj.par[P_DRIVE] > 0)
-            cv_rect(6, 126, 228 * proj.par[P_DRIVE] / 100, 4, knob_col(3));
-        if (proj.par[P_DJF]) {                   /* LIVE's DJ filter moves these: shown */
-            cv_text(6, 131, &FONT_XS, "DJ", K_DIM);
-            en_param_text(P_DJF, proj.par[P_DJF], t);
-            cv_text(24, 131, &FONT_XS, t, K_ACC);
-        }
-    }
+    const int v = proj.par[P_DJF];
+    const uint16_t c = knob_col(3);
+    const int32_t cm = x0 + w / 2, d = v * (w / 2) / 50, yb = y0 + 16;
+    char t[12], u[12];
+    drawn_dj = 1;
+    cv_text(x0, y0, &FONT_XS, "LP", v < 0 ? c : K_DIM);
+    cv_text(x0 + w - 12, y0, &FONT_XS, "HP", v > 0 ? c : K_DIM);
+    en_param_text(P_DJF, v, t);
+    caps(u, t, sizeof u);
+    text_c(cm, y0, &FONT_XS, u, v ? K_TEXT : K_DIM);
+    cv_rect(x0, yb, w, 5, K_PANEL);
+    if (d < 0)
+        cv_rect(cm + d, yb, -d, 5, c);
+    else if (d > 0)
+        cv_rect(cm + 1, yb, d, 5, c);
+    cv_rect(cm, yb - 3, 1, 11, K_TEXT);
 }
 
 /* LIVE (v2.3): a record, turning as the sound does (OP-1 in spirit only: flat, thin lines, the era's colours; nothing
@@ -202,7 +167,7 @@ static void lv_arc(int32_t r, float a0, float a1, uint16_t c, int blk)   /* from
         lv_dot(LV_CX + (int32_t)((float)r * fm_cosf(FM_TWO_PI * a)), LV_CY + (int32_t)((float)r * fm_sinf(FM_TWO_PI * a)),
                c, 256, blk);
 }
-static void page_live(void)
+static void page_record(int live)              /* (v2.4: the Master's, live 0, and Live's, live 1) */
 {
     static const int8_t WK[7] = {0, 2, 4, 6, 7, 9, 11};           /* the white keys' indexes (0 = F3) */
     static const int8_t BK[5] = {1, 3, 5, 8, 10};
@@ -229,7 +194,10 @@ static void page_live(void)
         lvd.th = lvd.th0 + lvd.seg;              /* let go: on from the slice's end */
     lvd.st = (uint8_t)st;
     lvd.th -= fm_floorf(lvd.th);
-    mod_ground("LIVE", slow ? (slow == 2 ? "SLOW FAST" : "SLOW") : "KEYS HELD, NOT SAVED");
+    if (live)
+        mod_ground("LIVE", slow ? (slow == 2 ? "SLOW FAST" : "SLOW") : "KEYS HELD, NOT SAVED");
+    else
+        mod_ground("MASTER", proj.par[P_TSTOP] || slow ? "SLOW" : 0);
     {   /* the record: its rim, the grooves, dimmed by the gate */
         const int a = (int)(256.0f * (0.25f + 0.75f * gate));
         lv_ring(58, mix(K_BG, K_TEXT, 10), a, blk);
@@ -269,8 +237,8 @@ static void page_live(void)
                 px_mix(x, y, K_TEXT, 40 + w);
         }
     }
-    {   /* the keyboard's map, small: F3..E4, the keys held lit */
-        const int32_t x0 = 142, y0 = 30, kw = 13, wh = 30, bw = 9, bh = 17;
+    if (live) {   /* the keyboard's map, small: F3..E4, the keys held lit */
+        const int32_t x0 = 142, y0 = 25, kw = 13, wh = 28, bw = 9, bh = 16;
         for (i = 0; i < 7; i++) {
             const int a = LIVE_KEY[WK[i]], on = (act >= 0 && a == act) || (slow && lk_slow(a) &&
                                                                            (a == EN_LK_STOPF) == (slow == 2));
@@ -283,12 +251,33 @@ static void page_live(void)
             cv_rect(x - 1, y0, bw + 2, bh + 1, K_BG);
             cv_rect(x, y0, bw, bh, on ? hot : mix(K_BG, knob_col(2), 6));
         }
-        cv_text(x0, 16, &FONT_XS, "F3 .. E4", K_DIM);
+        cv_text(x0, 12, &FONT_XS, "F3 .. E4", K_DIM);
+    } else {   /* the Master's four, each in its knob's colour (v2.4: here, by the record, where Slow and Repeat are turned) */
+        static const uint8_t P[4] = {P_TSTOP, P_REPEAT, P_RES, P_DRIVE};
+        static const char *const N[4] = {"SLOW", "REP", "RES", "DRV"};
+        for (i = 0; i < 4; i++) {
+            const int32_t y = 12 + i * 11;
+            int32_t e;
+            cv_rect(142, y + 3, 3, 8, knob_col((int)i));
+            e = cv_text(148, y, &FONT_XS, N[i], K_DIM);
+            en_param_text(P[i], proj.par[P[i]], t);
+            cv_text(e + 3, y, &FONT_XS, t, proj.par[P[i]] ? K_TEXT : K_DIM);
+        }
     }
-    /* what plays, and the speed heard */
-    cv_text(142, 70, &FONT_B, act >= 0 ? LIVE_NAME[act] : slow ? "" : "LIVE SOUND", act >= 0 ? hot : K_DIM);
-    if (slow)
-        cv_text(142, act >= 0 ? 88 : 70, &FONT_B, slow == 2 ? "+ SLOW FAST" : act >= 0 ? "+ SLOW" : "SLOW", hot);
+    /* what plays: a repeat, Slow (the knobs here, or LIVE's keys), and the speed heard */
+    if (act >= 0)
+        cv_text(142, 58, &FONT_B, LIVE_NAME[act], hot);
+    else if (st == 3) {
+        char *e = t;
+        const char *a = "REPEAT ";
+        while (*a)
+            *e++ = *a++;
+        en_param_text(P_REPEAT, proj.par[P_REPEAT], e);
+        cv_text(142, 58, &FONT_B, t, hot);
+    } else if (!slow && !proj.par[P_TSTOP])
+        cv_text(142, 58, &FONT_B, "LIVE SOUND", K_DIM);
+    if (slow || proj.par[P_TSTOP])
+        cv_text(142, act >= 0 || st == 3 ? 74 : 58, &FONT_B, slow == 2 ? "+ SLOW FAST" : act >= 0 || st == 3 ? "+ SLOW" : "SLOW", hot);
     t[0] = 0;
     {
         int sp = (int)(100.0f * fm_fabsf(st == 3 ? en_rep_speed * spd : spd) + 0.5f);
@@ -302,11 +291,18 @@ static void page_live(void)
         *e++ = '%';
         *e = 0;
     }
-    cv_text(142, 112, &FONT_XS, t, K_DIM);
+    cv_text(142, 92, &FONT_XS, t, K_DIM);
     if (st == 3 && en_rep_n) {                   /* the slice's place in the bar */
         const int32_t n = en_rep_n, sw = 92 / n > 1 ? 92 / n : 1;
         for (i = 0; i < n; i++)
-            cv_rect(142 + i * sw, 126, sw > 1 ? sw - 1 : 1, i == en_rep_slice ? 6 : 3, i == en_rep_slice ? hot : knob_col(0));
+            cv_rect(142 + i * sw, 106, sw > 1 ? sw - 1 : 1, i == en_rep_slice ? 6 : 3, i == en_rep_slice ? hot : knob_col(0));
+    }
+    if (live) {
+        dj_live(142, 116, 92);                   /* the DJ filter, small: Live's alone */
+    } else {
+        cv_rect(142, 124, 92, 3, K_PANEL);       /* the drive, as a bar */
+        if (proj.par[P_DRIVE] > 0)
+            cv_rect(142, 124, 92 * proj.par[P_DRIVE] / 100, 3, knob_col(3));
     }
 }
 
@@ -489,16 +485,16 @@ static void page_eq(int dq)
     }
 }
 
-static void draw_module(void)
+static void draw_module(void)                   /* (v2.4: what it drew, for the scenarios: drawn_scene) */
 {
     if (ui.view == V_EQ || ui.view == V_DEQ)
-        page_eq(ui.view == V_DEQ);
+        page_eq(ui.view == V_DEQ), drawn_scene = SCN_EQ;
     else if (ui.view == V_MIXER)
-        page_mixer();
+        page_mixer(), drawn_scene = SCN_MIXER;
     else if (ui.view == V_MASTER)
-        page_master();
+        page_record(0), drawn_scene = SCN_RECORD;   /* (v2.4: the record here too, where Slow and Repeat are turned) */
     else if (ui.view == V_LIVE)
-        page_live();
+        page_record(1), drawn_scene = SCN_RECORD;   /* (the record, the keys' map, the DJ filter small) */
     else
-        page_texture();
+        page_texture(), drawn_scene = SCN_TEXTURE;
 }

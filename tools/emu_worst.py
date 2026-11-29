@@ -10,8 +10,9 @@ piece played for MS ms with everything new at its costliest:
   LIVE: wash 100, the DJ filter swept the whole time, and its keys held in turn (v2.1): every repeat, the stops, every
   variation, a few seconds each
 
-  (v2.2) the general EQ: all four bands at +12 dB (the most filtering, and the limiter's hardest test)
-  (v2.3) the bells' Piano voice (its strings cost more than the bells), the drum EQ's four bands at +12, and on
+  (v2.2) the general EQ: all four bands at their top (+12 dB; v2.4: +15, the protection on)
+  (v2.3) the bells' Piano voice (its strings cost more than the bells), the drum EQ's four bands at their top (v2.4:
+  +15, the drums' sends through it too), and on
   LIVE's keys Slow held over each other key in turn (its own tape and its cubic reading, over a repeat)
 
 and the Setup page for its last seconds (its foot shows the audio load and the frame rate).
@@ -63,14 +64,14 @@ tap("ENV"); tap("ENV"); at(300, "e4:+100")
 # (the bells' Stutter is not new: it is the Glitch the eras already had, moved to this page. It stays at the recipe's)
 tap("LFO"); tap("LFO"); at(300, "e2:+100"); steps("e3", -30, 160); at(300, "e5:+100")
 tap("SEQ"); tap("SEQ"); at(300, "e5:+100")
-# (v2.3) the drum EQ (SEQ a third time): every band at +12 dB; the bells' Piano (ARP, its fourth knob, one step)
+# (v2.3) the drum EQ (SEQ a third time): every band at its top (v2.4: +15 dB, on the sends too); the bells' Piano (ARP, its fourth knob, one step)
 tap("SEQ")
 for e in ("e2", "e3", "e4", "e5"):
     at(300, e + ":+100")
 tap("ARP"); at(300, "e5:+1")
 # the era's cuts (SEL: Colour, the third knob)
 tap("SEL"); at(300, "e4:+100")
-# (v2.2) the EQ (HOME three times): every band at +12 dB
+# (v2.2) the EQ (HOME three times): every band at its top (v2.4: +15 dB)
 tap("HOME"); tap("HOME"); tap("HOME")
 for e in ("e2", "e3", "e4", "e5"):
     at(300, e + ":+100")

@@ -268,9 +268,9 @@ static void knob_range(int k, int *lo, int *hi)
         *lo = en_param_info(k)->lo;
         *hi = en_param_info(k)->hi;
     } else {
-        *lo = k >= K_EQ0 && k <= K_EQ3 ? -24 : 0;
+        *lo = k >= K_EQ0 && k <= K_EQ3 ? -EN_EQ_MAX : 0;
         *hi = k == K_LEDS ? 2 : k == K_CPU || k == K_RMIX || k == K_RDEC || (k >= K_VIS0 && k <= K_VIS3) ? 100 :
-              k >= K_EQ0 && k <= K_EQ3 ? 24 : 0;
+              k >= K_EQ0 && k <= K_EQ3 ? EN_EQ_MAX : 0;
     }
 }
 static const char *knob_name(int k)
@@ -438,12 +438,29 @@ static int32_t accel(int role, int32_t s, int range)
     return s * (int32_t)m;
 }
 
+/* v2.4, both EQs' gains: progressive, half a dB a detent within 6 dB of flat, a whole dB beyond (to 15 dB), so a
+ * small correction stays fine and a big move is quick; never accelerated past that */
+static int eq_gain_knob(int k) { return (k >= K_EQ0 && k <= K_EQ3) || (k >= P_DEQ0 && k <= P_DEQ3); }
+static int eq_gain_step(int v, int32_t e)
+{
+    int32_t i, a = e < 0 ? -e : e;
+    for (i = 0; i < a; i++) {
+        const int out = e > 0 ? v >= 0 : v <= 0;   /* (moving away from flat) */
+        const int d = (out ? (v < 0 ? -v : v) >= 12 : (v < 0 ? -v : v) > 12) ? 2 : 1;
+        v += e > 0 ? d : -d;
+    }
+    return v;
+}
 static void turn(int role, int k, int32_t e)
 {
     int lo, hi;
     if (!e || k == K_NONE || k == K_CPU)
         return;
     knob_range(k, &lo, &hi);
+    if (eq_gain_knob(k)) {
+        knob_set(k, eq_gain_step(knob_get(k), accel(role, e, 24)));
+        return;
+    }
     knob_set(k, knob_get(k) + accel(role, e, hi - lo));
 }
 
@@ -1151,10 +1168,11 @@ static void draw_main(void)
     else {
         uint32_t t0 = plat_ticks24(), dt;
         vis.intro = 0;
+        drawn_dj = 0;
         if (ui.view >= NVIEWS)
             draw_module();
         else
-            draw_scene();
+            draw_scene(), drawn_scene = SCN_PAGE;
         dt = plat_ticks24() - t0;                /* the drawing's cost (the emulator gate reads it) */
         hl_diag.draw_avg = (hl_diag.draw_avg * 15u + dt) / 16u;
         if (dt > hl_diag.draw_max && now > 5000u)
@@ -1169,41 +1187,12 @@ static void draw_main(void)
  * it a cell a knob: its name, a ring (or pips, for a switch of a few positions), the value. The
  * knob being turned is drawn on a tint. Only redrawn when what it shows changes (the rings cost a
  * square root and an arctangent per pixel). */
-/* v2.3, the DJ filter small, in its knob's cell: the response of the master's two filters as they are now, 20 Hz ..
- * 20 kHz across, 0 to -24 dB down 8 px: the cut on the left (the low-pass) or the right (the high-pass), live */
-static void dj_mini(int32_t x0, int32_t y0, int32_t w, float hp, float lp, uint16_t c)
-{
-    int32_t i, py = -1;
-    cv_rect(x0, y0, w, 1, mix(K_BG, K_LINE, 8));
-    for (i = 0; i < w; i++) {
-        float f = 20.0f * fm_exp2f((float)i * (9.9658f / (float)(w - 1))), db = 0.0f;
-        int32_t y;
-        if (hp > 0.0f && f < hp)
-            db -= 12.0f * fm_log2f(hp / f);      /* (as heard: 12 dB an octave) */
-        if (lp > 0.0f && f > lp)
-            db -= 12.0f * fm_log2f(f / lp);
-        y = y0 + (int32_t)(fm_clampf(-db, 0.0f, 24.0f) * (8.0f / 24.0f));
-        if (py >= 0)
-            cv_line(x0 + i - 1, py, x0 + i, y, c);
-        py = y;
-    }
-}
 static void draw_knobs(void)
 {
     uint32_t h = hash(hash(2166136261u, ui.view | (uint32_t)ui.touched << 8), vis.sig), i;
     int now_touch = plat_ms() < ui.touch_until;
-    float dj_hp = 0.0f, dj_lp = 0.0f, dj_q = 0.0f;
-    int dj = -1;
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < 4; i++)
         h = hash(h, (uint32_t)knob_get(VIEW_KNOB[ui.view][i]));
-        if (VIEW_KNOB[ui.view][i] == P_DJF)
-            dj = (int)i;
-    }
-    if (dj >= 0) {                               /* v2.3: the DJ filter's cell shows it as it glides */
-        en_master_state(&dj_hp, &dj_lp, &dj_q);
-        h = hash(h, (uint32_t)(dj_hp > 0.0f ? 1.0f + 8.0f * fm_log2f(dj_hp) : 0.0f) |
-                        (uint32_t)(dj_lp > 0.0f ? 1.0f + 8.0f * fm_log2f(dj_lp) : 0.0f) << 12);
-    }
     h = hash(h, (uint32_t)now_touch);
     if (h == ui.sig[2])
         return;
@@ -1234,8 +1223,6 @@ static void draw_knobs(void)
         else
             cv_text(x + 5, 20, &FONT_B, u, hot ? K_ACC : K_TEXT);
         cv_rect(bx, by, bw, 4, mix(K_BG, c, 4));
-        if ((int)i == dj)
-            dj_mini(bx, 36, bw, dj_hp, dj_lp, c);
         if (k == K_CPU || hi <= lo)
             continue;
         if (hi - lo < 6) {                       /* a switch: its positions as steps */
@@ -1456,6 +1443,14 @@ static void sp_page(int all)
         sp_int(plat_xruns());
         sp_cat(", guard ");
         sp_int(en_guard);
+        sp_cat(" at most ");                     /* (v2.4) its highest since the start */
+        sp_int(hl_diag.guard_max);
+        sp_cat(", cuts ");                       /* (v2.4) the era's cuts begun, the piece's Cuts, why none now */
+        sp_int(en_cut_total);
+        sp_cat(" at ");
+        sp_int((uint32_t)en_get(P_CUTS));
+        sp_cat(" why ");
+        sp_int(en_cut_why);
 #ifndef PLAT_HOST
         {
             extern uint32_t _bss_end[];

@@ -547,6 +547,20 @@ int main(int argc, char **argv)
         cts[0] = 0;
         for (i = 0; i < nct; i++)
             cn += snprintf(cts + cn, sizeof cts - (size_t)cn, "%s%.3f", i ? ", " : "", (double)ct[i] / SR);
+        char tob[600];                           /* v2.4: the spectrum by third octave, 31.5 Hz .. 16 kHz (absolute dB),
+                                                  * for the EQs' own measure: what each band moves at its centre */
+        int tn = 0, tk;
+        for (tk = -15; tk <= 12; tk++) {
+            double fc = 1000.0 * pow(2.0, tk / 3.0), e = 0.0;
+            int k;
+            for (k = 1; k <= NFFT / 2; k++) {
+                double f = (double)k * SR / NFFT;
+                if (f >= fc * pow(2.0, -1.0 / 6.0) && f < fc * pow(2.0, 1.0 / 6.0))
+                    e += spec[k];
+            }
+            tn += snprintf(tob + tn, sizeof tob - (size_t)tn, "%s%.2f", tk > -15 ? ", " : "",
+                           fin(10.0 * log10(e / (nspec ? nspec : 1) + 1e-30)));
+        }
         int n = snprintf(out, sizeof out,
             "{\"piece\": %d, \"name\": \"%s\", \"solo\": \"%s\", \"mode\": %d, \"seconds\": %.0f, \"master_q12\": %d,\n"
             " \"peak_dbfs\": %.2f, \"true_peak_dbfs\": %.2f, \"lufs\": %.2f, \"rms_dbfs\": %.2f,\n"
@@ -562,6 +576,7 @@ int main(int argc, char **argv)
             " \"hf_share_med_db\": %.1f, \"hf_share_p99_db\": %.1f, \"hf_share_max_db\": %.1f,\n"
             " \"clicks\": %ld, \"clicks_watch\": %ld, \"watch_step_max\": %.4f, \"tstop_jumps\": %u, \"rep_starts\": %u,\n"
             " \"click_at_s\": [%s],\n"
+            " \"third_oct_hz0\": 31.25, \"third_oct_db\": [%s],\n"
             " \"engine_cpu_pct_host\": %.3f, \"wall_s\": %.2f}\n",
             piece, en_piece_name(piece), solo >= 0 ? LAYER[solo] : "mix", par[P_MODE], secs, master,
             20.0 * log10(peak + 1e-12), 20.0 * log10(tpeak + 1e-12), fin(lufs), 10.0 * log10(sq / (double)done + 1e-30),
@@ -570,7 +585,7 @@ int main(int argc, char **argv)
             band_db(20, 45, tot), band_db(45, 250, tot), band_db(250, 2000, tot), band_db(2000, 6000, tot),
             band_db(6000, 16000, tot), fin(harsh_db), fin(harsh_rel), harsh_f, harsh_n, fin(kick_f), att_min, att_med, fin(sus_med),
             rises, fin(bar_sim), nbars, en_host.cuts, en_host.cuts_off_grid, cut_rep, par[P_CUTS], en_host.guard_max, hfq[0], hfq[1], hfq[2], clicks, wclicks, wstep, en_host.tstop_jumps, en_host.rep_starts,
-            cts, 100.0 * et / secs, rt);
+            cts, tob, 100.0 * et / secs, rt);
         fwrite(out, 1, (size_t)n, stdout);
         if (json && (jf = fopen(json, "w")) != 0) {
             fwrite(out, 1, (size_t)n, jf);
