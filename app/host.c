@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Charles Vestal
- * Copyright (C) 2026 David (davidaparicio2205-dotcom): storev4, storev5, fps, layer */
+ * Copyright (C) 2026 David (davidaparicio2205-dotcom): storev4, storev5, storev6, fps, layer, eq */
 /* AMB-1 in fm1-base's host simulator (host/plat_host.c, which includes app.c and so this): AMB-1's checks for
  * "expect", its command, a reboot and the screen reader's dump.
  *
@@ -54,6 +54,16 @@ int app_expect(const char *what, int *got)
                 g += en_loop_note[l][i] >= 0;
     } else if (!strncmp(what, "par", 3))          /* parN: parameter N (amb.h P_*) */
         g = proj.par[atoi(what + 3)];
+    else if (!strncmp(what, "eqhz", 4))           /* eqhzN: the EQ's band N, its frequency (Hz) as kept */
+        g = EQ_HZ[proj.eq_freq[atoi(what + 4) & 3]];
+    else if (!strncmp(what, "eqdb", 4)) {         /* eqdbN: the engine's band N now, its gain in half dB */
+        float db, hz;
+        en_eq_state(atoi(what + 4) & 3, &db, &hz);
+        g = (int)(db * 2.0f + (db < 0.0f ? -0.5f : 0.5f));
+    } else if (!strncmp(what, "eq", 2))           /* eqN: the EQ's band N, its gain (half dB) as kept */
+        g = proj.eq_gain[atoi(what + 2) & 3];
+    else if (!strncmp(what, "vis", 3))            /* visN: the Visuals' knob N */
+        g = proj.vis[atoi(what + 3) & 3];
     else
         return 0;
     *got = g;
@@ -104,6 +114,15 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
                 o.slot[i].par[k] = i == proj.piece ? o.par[k] : proj.slot[i].par[k];
             o.slot[i].pool = i == proj.piece ? proj.pool : proj.slot[i].pool;
         }
+        plat_store_save(OBJ_PROJ, &o, sizeof o);
+        return 1;
+    }
+    if (!strcmp(cmd, "storev6")) {               /* storev6: the project as v2 and v2.1 left it (format 6: the same
+                                                  * layout, its last 16 bytes spare and zero) */
+        static project_t o;
+        o = proj;
+        o.format = 6u;
+        memset(o.eq_gain, 0, 16);
         plat_store_save(OBJ_PROJ, &o, sizeof o);
         return 1;
     }

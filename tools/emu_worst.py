@@ -10,14 +10,20 @@ piece played for MS ms with everything new at its costliest:
   LIVE: wash 100, the DJ filter swept the whole time, and its keys held in turn (v2.1): every repeat, the stops, every
   variation, a few seconds each
 
+  (v2.2) the general EQ: all four bands at +12 dB (the most filtering, and the limiter's hardest test)
+
 and the Setup page for its last seconds (its foot shows the audio load and the frame rate).
+With "vis": instead of LIVE's keys, the Master's Repeat held at 1/8 from its knob and the Visuals page (GLO twice)
+for the rest of the run, at its costliest (Speed, Complexity, Zoom and Reactivity at 100): the screen's worst with the
+audio's.
 Knob steps are sent one at a time, 160 ms apart, so the panel's acceleration never multiplies them.
 
-    python3 tools/emu_worst.py PIECE MS > keys.txt
+    python3 tools/emu_worst.py PIECE MS [vis] > keys.txt
 """
 import sys
 
 piece, ms = int(sys.argv[1]), int(sys.argv[2])
+vis = len(sys.argv) > 3 and sys.argv[3] == "vis"
 ev = []
 t = 2500
 
@@ -43,7 +49,8 @@ def steps(enc, n, gap=40):
 for _ in range(piece):
     at(300, "e6:+1")
 t += 600
-# the master (FX twice): HP a little, LP down, resonance and drive full
+# the master (FX twice; v2.2's knobs: Stop, Repeat, Res, Drive): Stop a little (the tape slowed the whole run: LIVE's
+# tape path always on), Repeat at 0, resonance and drive full (the high-pass and low-pass: the DJ filter's, below)
 tap("FX"); tap("FX")
 steps("e2", 6, 160)
 steps("e3", -40, 160)
@@ -56,10 +63,22 @@ tap("LFO"); tap("LFO"); at(300, "e2:+100"); steps("e3", -30, 160); at(300, "e5:+
 tap("SEQ"); tap("SEQ"); at(300, "e5:+100")
 # the era's cuts (SEL: Colour, the third knob)
 tap("SEL"); at(300, "e4:+100")
+# (v2.2) the EQ (HOME three times): every band at +12 dB
+tap("HOME"); tap("HOME"); tap("HOME")
+for e in ("e2", "e3", "e4", "e5"):
+    at(300, e + ":+100")
 # LIVE (FX three times): wash full; then until the end, the DJ filter swept, and repeat / stop in turn
 tap("FX"); tap("FX"); tap("FX")
 at(300, "e4:+100")
 end = 2500 + ms - 6000
+if vis:
+    # the Master's Repeat at 1/8, held from the knob; then Visuals at its costliest until the end
+    tap("FX"); tap("FX"); at(300, "e3:+2")
+    tap("GLO"); tap("GLO")
+    for e in ("e2", "e3", "e4", "e5"):
+        at(300, e + ":+100")
+    print(",".join(ev))
+    sys.exit(0)
 # (v2.1) LIVE is played on the keys, held: each in turn for a few seconds, the DJ filter swept meanwhile
 KEYS = ["F3", "A3", "D4", "A#3", "G3", "C4", "F#3", "C#4", "E4", "D#4", "B3", "G#3"]
 cycle = 0

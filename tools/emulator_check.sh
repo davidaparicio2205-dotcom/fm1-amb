@@ -12,7 +12,9 @@
 #   4. a save: a piece picked and a setting turned, SAVE, then a new run on the same flash: the piece comes back
 #   5. (v2) every piece for MINUTES at its WORST: the master's filters open and resonant, the low-pass swept the whole
 #      time, the drive and the wash full, the DJ filter moving, every texture at its costliest, the era's cuts at 100,
-#      LIVE's repeat and tape stop played in turn (tools/emu_worst.py writes the keys)
+#      LIVE's repeat and tape stop played in turn (tools/emu_worst.py writes the keys); (v2.2) the EQ's four bands at +12
+#   6. (v2.2) one piece of each era at its worst on the Visuals page (the whole screen, at its costliest), the Master's
+#      Repeat held: the frame rate there, and the audio's load with it
 # Each run's RAM at its end is read (tools/emu_diag.py): the audio load now and at its worst, the xruns, the frame
 # rate now and its lowest, the render's parts at their worst.
 # Results: OUTDIR/results.txt and the frames (PPM; tools/emulator_frames.py makes PNGs and sheets).
@@ -90,5 +92,10 @@ while [ $p -lt 8 ]; do
     "$PY" "$HERE/emu_worst.py" $p "$MS" > "$OUT/worst$p.keys"
     run "worst$p" $((MS + 4000)) "@$OUT/worst$p.keys" 0
     p=$((p + 1))
+done
+# 6. the Visuals page, one piece of each era at its worst
+for p in 0 2 4 6; do
+    "$PY" "$HERE/emu_worst.py" $p "$MS" vis > "$OUT/vis$p.keys"
+    run "vis$p" $((MS + 4000)) "@$OUT/vis$p.keys" 0
 done
 cat "$RES"

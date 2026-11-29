@@ -25,8 +25,10 @@ void app_splash(void);
 enum { OBJ_PROJ, OBJ_PANEL, OBJ_NOBJ };
 #define APP_STORE_MAP {0xFC000u, 0xDC000u}
 #define PROJ_MAGIC 0x314F4E45u           /* "ENO1" */
-#define PROJ_FORMAT 6u                   /* 6: v2 (the master, the textures, the cuts, LIVE: never kept); 5 (the
-                                          * eras) is kept whole, v2's settings from the recipes; 3 and 4 keep the
+#define PROJ_FORMAT 7u                   /* 7: v2.2 (the EQ and the Visuals' knobs, the player's: in format 6's
+                                          * spare bytes, so 6 loads whole with them flat); 6: v2 (the master, the
+                                          * textures, the cuts, LIVE: never kept); 5 (the eras) is kept whole, v2's
+                                          * settings from the recipes; 3 and 4 keep the
                                           * player's own (Tune, MIDI out, lights, piece) over the new recipes;
                                           * anything else gives the defaults */
 #define NPIECES EN_NPIECES
@@ -44,7 +46,10 @@ typedef struct {
     uint8_t piece;                       /* which piece */
     uint8_t rsv0[2];
     slot_t slot[NPIECES];                /* every piece as it was left (Tune and MIDI out are global) */
-    uint8_t rsv[16];                     /* room to grow */
+    int8_t eq_gain[4];                   /* v2.2: the general EQ (global, the room's): each band's gain, half dB */
+    uint8_t eq_freq[4];                  /* each band's frequency, an index into EQ_HZ (project.c) */
+    uint8_t vis[4];                      /* the Visuals page's knobs: speed, complexity, zoom, reactivity, 0..100 */
+    uint8_t rsv[4];                      /* room to grow (format 6's 16 bytes, 12 now taken) */
 } project_t;
 
 extern project_t proj;
@@ -55,7 +60,8 @@ int project_save(void);                  /* 0 = saved and verified */
 void project_apply(void);                /* every value to the engine (boot, load) */
 const char *piece_name(int i);
 void project_piece(int i);               /* the playing piece kept, piece i taken up as it was left */
-void project_piece_reset(void);          /* the playing piece back to its recipe */
+void project_piece_reset(void);          /* the playing piece back to its recipe (the EQ stays: the room's) */
+void project_eq_flat(void);              /* the EQ flat again (its frequencies kept) */
 
 void ui_init(void);
 void ui_frame(void);

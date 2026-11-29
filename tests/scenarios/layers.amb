@@ -5,6 +5,9 @@ expect view 0
 tap HOME
 expect view 8
 shot mixer.png
+# (v2.2) HOME's third layer, the EQ, then round to the Garden
+tap HOME
+expect view 15
 tap HOME
 expect view 0
 tap FX
@@ -39,9 +42,11 @@ expect view 4
 tap SEQ
 expect view 12
 shot drum_texture.png
-# one layer: Setup and Colour stay
+# (v2.2) GLO's second layer, Visuals, then round to Setup; one layer: Colour stays
 tap GLO
 expect view 6
+tap GLO
+expect view 16
 tap GLO
 expect view 6
 tap SEL

@@ -17,6 +17,44 @@ static int neutral_par(int p) { return en_param_live(p) || p == P_HPF || p == P_
 
 static void recipe(int i, slot_t *s) { en_piece(i, s->par, &s->pool); }
 
+/* v2.2, the general EQ's frequencies: sixth-octave steps (the preferred numbers), 40 Hz .. 16 kHz; each band moves in
+ * its own stretch of them (the ranges asked for, snapped to the nearest step) */
+static const uint16_t EQ_HZ[] = {40, 45, 50, 56, 63, 71, 80, 90, 100, 112, 125, 140, 160, 180, 200, 224, 250, 280,
+                                 315, 350, 400, 450, 500, 560, 630, 710, 800, 900, 1000, 1120, 1250, 1400, 1600, 1800,
+                                 2000, 2240, 2500, 2800, 3000, 3500, 4000, 4500, 5000, 5600, 6300, 7100, 8000, 9000,
+                                 10000, 11200, 12500, 14000, 16000};
+static const uint8_t EQ_LO[4] = {0, 12, 28, 42}, EQ_HI[4] = {16, 28, 44, 52}, EQ_DEF[4] = {6, 19, 38, 48};
+static const uint8_t VIS_DEF[4] = {50, 50, 50, 60};
+static void eq_defaults(void)                    /* flat, at 80 Hz, 350 Hz, 3 kHz, 10 kHz; the Visuals' knobs */
+{
+    int b;
+    for (b = 0; b < 4; b++) {
+        proj.eq_gain[b] = 0;
+        proj.eq_freq[b] = EQ_DEF[b];
+        proj.vis[b] = VIS_DEF[b];
+    }
+}
+static void eq_check(void)                       /* anything out of its range: its default */
+{
+    int b;
+    for (b = 0; b < 4; b++) {
+        if (proj.eq_gain[b] < -24 || proj.eq_gain[b] > 24)
+            proj.eq_gain[b] = 0;
+        if (proj.eq_freq[b] < EQ_LO[b] || proj.eq_freq[b] > EQ_HI[b])
+            proj.eq_freq[b] = EQ_DEF[b];
+        if (proj.vis[b] > 100u)
+            proj.vis[b] = VIS_DEF[b];
+    }
+}
+void project_eq_flat(void)
+{
+    int b;
+    for (b = 0; b < 4; b++) {
+        proj.eq_gain[b] = 0;
+        en_eq(b, 0, EQ_HZ[proj.eq_freq[b]]);
+    }
+}
+
 static void take(const slot_t *s)                /* a piece's settings into play, the globals kept, LIVE neutral */
 {
     int p;
@@ -48,6 +86,7 @@ void project_defaults(void)
         proj.par[i] = en_param_info(i)->def;
     take(&proj.slot[0]);
     proj.leds = 1;
+    eq_defaults();
 }
 
 static int pool_ok(uint32_t p)                   /* the root and at least two more notes */
@@ -200,7 +239,12 @@ int project_load(void)
         return -1;
     }
     proj = buf.now;
+    if (n >= 8 && proj.magic == PROJ_MAGIC && proj.format == 6u) {   /* v2 and v2.1: the same layout, the EQ flat */
+        proj.format = PROJ_FORMAT;
+        eq_defaults();
+    }
     if (n >= 8 && project_valid()) {
+        eq_check();
         for (n = 0; n < P_NPARAMS; n++)          /* LIVE: neutral at every start */
             if (neutral_par(n))
                 proj.par[n] = en_param_info(n)->def;
@@ -236,4 +280,6 @@ void project_apply(void)
     for (i = 0; i < P_NPARAMS; i++)
         en_set(i, proj.par[i]);
     en_pool(proj.pool);
+    for (i = 0; i < 4; i++)                      /* the EQ: global, never the piece's */
+        en_eq(i, proj.eq_gain[i], EQ_HZ[proj.eq_freq[i]]);
 }
