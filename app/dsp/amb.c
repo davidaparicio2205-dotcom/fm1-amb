@@ -424,6 +424,7 @@ volatile float en_pad_amp[EN_NPAD];
 en_host_stats_t en_host;
 #endif
 static int16_t par[P_NPARAMS];
+int en_get(int p) { return p >= 0 && p < P_NPARAMS ? par[p] : 0; }   /* v2.4: the engine's own (the diagnostics) */
 static uint32_t pool = 0xAADu;                  /* Ionian until told */
 static int nsteps, steps[12];                   /* the scale */
 static int deg;                                 /* the chord's scale degree */
@@ -2546,6 +2547,9 @@ volatile float en_meter[4];
 volatile uint8_t en_rep_slice, en_rep_n;
 volatile float en_tape_speed = 1.0f;
 volatile uint8_t en_cut_n;                       /* the era's cuts begun (counting, wrapping) */
+volatile uint32_t en_cut_total;                  /* (v2.4, the diagnostics) the era's cuts begun since the start */
+volatile uint8_t en_cut_why;                     /* (v2.4) why the grid's last 32nd had none: 1 cuts 0 or style 1, 2 Slow,
+                                                  * 4 a repeat on the cut buffer, 8 the guard */
 void en_prof_reset(void)
 {
     int i;
@@ -3310,6 +3314,7 @@ static void cuts_bell(int l, int n, float vel, int32_t wait)   /* Long Glow: the
     if ((float)(cut_rnd() & 0xFFFFu) >= c * 0.45f * 65536.0f || guard >= 3)
         return;
     reps = 1 + (c > 0.5f) + (c > 0.85f);
+    en_cut_total++;
     bell_rs = 1.6f;
     for (r = 1; r <= reps && n + 12 * r <= 103; r++) {   /* on the grid: the strike's own sixteenth, then the next */
         bell_voice(l, n + 12 * r, vel * 0.42f / (float)r, (int32_t)(step_len * (float)r));
@@ -3326,7 +3331,9 @@ static void cuts_grid(int at)
     uint32_t h;
     if (at == 0 && step == 0 && (cut_bar++ & 7u) == 0u)
         cut_seed = cut_rnd();                    /* a new phrase: a new pattern of cuts */
-    if (c <= 0.0f || style == 1 || tstop.on || (rep.st != REP_IDLE && rep.rb == &rb_cut) || guard >= 3)
+    en_cut_why = (uint8_t)((c <= 0.0f || style == 1) | (tstop.on ? 2 : 0) |
+                           (rep.st != REP_IDLE && rep.rb == &rb_cut ? 4 : 0) | (guard >= 3 ? 8 : 0));
+    if (en_cut_why)
         return;
     if (cut.type != CUT_NONE || (style == 0 && at != 0))
         return;
@@ -3398,6 +3405,7 @@ static void cuts_grid(int at)
     }
     cut.pos = 0.0f;
     en_cut_n++;                                  /* (the Visuals page: a glitch with it) */
+    en_cut_total++;
     cut_mark(0);
 }
 

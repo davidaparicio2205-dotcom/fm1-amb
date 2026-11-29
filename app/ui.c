@@ -1456,6 +1456,12 @@ static void sp_page(int all)
         sp_int(plat_xruns());
         sp_cat(", guard ");
         sp_int(en_guard);
+        sp_cat(", cuts ");                       /* (v2.4) the era's cuts begun, the piece's Cuts, why none now */
+        sp_int(en_cut_total);
+        sp_cat(" at ");
+        sp_int((uint32_t)en_get(P_CUTS));
+        sp_cat(" why ");
+        sp_int(en_cut_why);
 #ifndef PLAT_HOST
         {
             extern uint32_t _bss_end[];
