@@ -19,26 +19,31 @@
 /* the pages, one a layer (a button each); SELECT steps through them in this order */
 /* the pages: eight a button's (its first layer, A), then the layers behind them (v2): pressing the button of the page
  * you are on goes to its next layer, and back round; another page's button, or SELECT, always lands on layer A */
-/* v2.2: HOME's third layer, the EQ; GLO's second, Visuals */
+/* v2.2: HOME's third layer, the EQ; GLO's second, Visuals. v2.3: SEQ's third, the drum EQ */
 enum { V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SETUP, V_COLOUR, NVIEWS,
-       V_MIXER = NVIEWS, V_PADTX, V_BELLTX, V_BASSTX, V_DRUMTX, V_MASTER, V_LIVE, V_EQ, V_VIS, NPAGES };
+       V_MIXER = NVIEWS, V_PADTX, V_BELLTX, V_BASSTX, V_DRUMTX, V_MASTER, V_LIVE, V_EQ, V_VIS, V_DEQ, NPAGES };
 static const char *const VIEW_NAME[NPAGES] = {"Garden", "Pad", "Bells", "Bass", "Pulse", "Space", "Setup", "Colour",
                                               "Mixer", "Pad texture", "Bell texture", "Bass texture", "Drum texture",
-                                              "Master", "Live", "EQ", "Visuals"};
+                                              "Master", "Live", "EQ", "Visuals", "Drum EQ"};
 static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_ENV, B_ARP, B_LFO, B_SEQ, B_FX, B_GLO, B_SEL};
 static const uint8_t PAGE_BASE[NPAGES] = {V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SETUP, V_COLOUR,
-                                          V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SPACE, V_GARDEN, V_SETUP};
-static const uint8_t PAGE_LAYER[NPAGES] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 1};
+                                          V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SPACE, V_GARDEN, V_SETUP,
+                                          V_PULSE};
+static const uint8_t PAGE_LAYER[NPAGES] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 2, 2, 1, 2};
 static const uint8_t PAGE_NEXT[NPAGES] = {V_MIXER, V_PADTX, V_BELLTX, V_BASSTX, V_DRUMTX, V_MASTER, V_VIS, V_COLOUR,
-                                          V_EQ, V_PAD, V_BELLS, V_BASS, V_PULSE, V_LIVE, V_SPACE, V_GARDEN, V_SETUP};
-static int page_layers(int base) { return base == V_SPACE || base == V_GARDEN ? 3 : base == V_COLOUR ? 1 : 2; }
+                                          V_EQ, V_PAD, V_BELLS, V_BASS, V_DEQ, V_LIVE, V_SPACE, V_GARDEN, V_SETUP,
+                                          V_PULSE};
+static int page_layers(int base)
+{
+    return base == V_SPACE || base == V_GARDEN || base == V_PULSE ? 3 : base == V_COLOUR ? 1 : 2;
+}
 /* the four knobs of each page: a parameter, or one of these; and what the knob is called there */
 enum { K_LEDS = 100, K_CPU, K_NONE, K_RMIX, K_RDEC,     /* K_RMIX, K_RDEC: LIVE's repeat mix and decay (never kept) */
        K_EQ0, K_EQ1, K_EQ2, K_EQ3, K_VIS0, K_VIS1, K_VIS2, K_VIS3 };   /* v2.2: the EQ's gains, the Visuals' knobs */
 static const uint8_t VIEW_KNOB[NPAGES][4] = {
     {P_TEMPO, P_EVOLVE, P_MOTION, P_DRIFT},
     {P_PAD, P_SWELL, P_BRIGHT, P_PADTONE},
-    {P_BELLS, P_DENSITY, P_BTONE, P_BOCT},
+    {P_BELLS, P_DENSITY, P_BTONE, P_BVOICE},         /* v2.3: Voice where Octave was (OCT- and OCT+ are the octave) */
     {P_BASS, P_BASSOCT, P_GLIDE, P_FIFTH},
     {P_PULSE, P_PATTERN, P_SWING, P_HATS},
     {P_ECHO, P_ETIME, P_REVERB, P_SIZE},
@@ -49,15 +54,16 @@ static const uint8_t VIEW_KNOB[NPAGES][4] = {
     {P_BDECAY, P_METAL, P_GLITCH, P_SPREAD},
     {P_BDRIVE, P_BCUT, P_BSUB, P_BGRAIN},
     {P_KICK, P_SNARE, P_HATDEC, P_CRUSH},
-    {P_TSTOP, P_REPEAT, P_RES, P_DRIVE},             /* v2.2: Stop and Repeat held from a knob; HP/LP: the DJ's */
+    {P_TSTOP, P_REPEAT, P_RES, P_DRIVE},             /* v2.2: Slow and Repeat held from a knob; HP/LP: the DJ's */
     {K_RMIX, K_RDEC, P_WASH, P_DJF},
     {K_EQ0, K_EQ1, K_EQ2, K_EQ3},
     {K_VIS0, K_VIS1, K_VIS2, K_VIS3},
+    {P_DEQ0, P_DEQ1, P_DEQ2, P_DEQ3},
 };
 static const char *const KNOB_LABEL[NPAGES][4] = {
     {"Tempo", "Evolve", "Motion", "Drift"},
     {"Level", "Swell", "Bright", "Voice"},
-    {"Level", "Density", "Tone", "Octave"},
+    {"Level", "Density", "Tone", "Voice"},
     {"Level", "Octave", "Glide", "Fifth"},
     {"Level", "Pattern", "Swing", "Hats"},
     {"Echo", "Echo time", "Reverb", "Size"},
@@ -68,13 +74,15 @@ static const char *const KNOB_LABEL[NPAGES][4] = {
     {"Decay", "Metal", "Stutter", "Spread"},
     {"Drive", "Cutoff", "Sub", "Grain"},
     {"Kick", "Snare", "Hat decay", "Crush"},
-    {"Stop", "Repeat", "Res", "Drive"},
+    {"Slow", "Repeat", "Res", "Drive"},
     {"Mix", "Decay", "Wash", "DJ filter"},
     {"Low", "Low mid", "High mid", "High"},
     {"Speed", "Complexity", "Zoom", "Reactivity"},
+    {"Low", "Low mid", "High mid", "High"},
 };
 
 #include "era_palette.h"                 /* the screen's colours: the four eras' (and the morph between them) */
+static void vis_scene(int d);            /* (geom.c) v2.3: ALGORITHM on the Visuals page, the next or the last scene */
 
 static struct {
     uint8_t view;
@@ -176,23 +184,32 @@ static const char *mode_name(void)
 /* ----------------------------------------------------- LIVE on the keys --- */
 /* v2.1: on the Live layer the keys stop editing the scale and play LIVE, momentarily: a key sounds while it is held;
  * let go, the live sound comes back on the grid. Of several held, the last pressed plays; let go, the one before it
- * (if still held) plays again. The same notes by MIDI, on this layer only. The scale is never touched from here. */
+ * (if still held) plays again. The same notes by MIDI, on this layer only. The scale is never touched from here.
+ * v2.3: Slow's two keys are held apart, over the rest: Slow with a repeat (or any other key) plays both, Slow last */
 static const int8_t LIVE_KEY[NKEYS] = {     /* key (0 = F3) -> its action (amb.h EN_LK_*), -1 none */
     EN_LK_REP4, EN_LK_REV, EN_LK_REP8, EN_LK_PITCH, EN_LK_REP16, EN_LK_DRUMS, EN_LK_REP32,    /* F3 .. B3 */
     EN_LK_REP8T, EN_LK_CRUSH, EN_LK_STOP, EN_LK_GATE, EN_LK_STOPF,                           /* C4 .. E4 */
     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
 static const char *const LIVE_NAME[EN_LK_N] = {"REPEAT 1/4", "REPEAT 1/8", "REPEAT 1/16", "REPEAT 1/32",
-                                               "REPEAT 1/8T", "STOP", "STOP FAST", "REVERSE", "PITCH DOWN",
+                                               "REPEAT 1/8T", "SLOW", "SLOW FAST", "REVERSE", "PITCH DOWN",
                                                "DRUMS ONLY", "CRUSH", "GATE"};
 static struct {
     int8_t held[8];                              /* the keys held, in the order pressed */
     uint8_t n;
     int16_t amt[2];                              /* Mix, Decay */
 } lv = {{0}, 0, {100, 0}};
-static void live_send(void)
+static int lk_slow(int a) { return a == EN_LK_STOP || a == EN_LK_STOPF; }
+static void live_send(void)                      /* the last pressed of the others, and the last of Slow's */
 {
-    int a = lv.n ? LIVE_KEY[lv.held[lv.n - 1]] : EN_LK_NONE;
-    en_live_key(a);
+    int i, a = EN_LK_NONE, sl = 0;
+    for (i = 0; i < lv.n; i++) {
+        int x = LIVE_KEY[lv.held[i]];
+        if (lk_slow(x))
+            sl = x == EN_LK_STOPF ? 2 : 1;
+        else
+            a = x;
+    }
+    en_live_keys(a, sl);
 }
 static void live_press(int k)
 {
@@ -222,7 +239,7 @@ static void live_release(int k)
 static void live_neutral(void)                   /* everything of LIVE's keys and amounts back to neutral */
 {
     lv.n = 0;
-    en_live_key(EN_LK_NONE);
+    en_live_keys(EN_LK_NONE, 0);
     lv.amt[0] = 100, lv.amt[1] = 0;
     en_live_amt(EN_LA_MIX, 100);
     en_live_amt(EN_LA_DECAY, 0);
@@ -286,7 +303,10 @@ static void hz_text(int hz, char *b)            /* "80HZ", "350HZ", "1.2K", "16K
     }
     *b = 0;
 }
-static int eq_freq_shown(void) { return ui.view == V_EQ && (ui.btn >> B_HOME & 1u); }   /* HOME held: the Hz */
+static int eq_freq_shown(void)                   /* HOME held on either EQ: the Hz */
+{
+    return (ui.view == V_EQ || ui.view == V_DEQ) && (ui.btn >> B_HOME & 1u);
+}
 static void db_text(int hdb, char *b)            /* half dB: "+3.0", "-12.0", "0.0" */
 {
     int a = hdb < 0 ? -hdb : hdb;
@@ -302,7 +322,11 @@ static void db_text(int hdb, char *b)            /* half dB: "+3.0", "-12.0", "0
 static void knob_text(int k, char *b)
 {
     int v = knob_get(k);
-    if (k < P_NPARAMS) {
+    if (k >= P_DEQ0 && k <= P_DEQ3 && eq_freq_shown()) {
+        hz_text(EQ_HZ[proj.par[P_DEQF0 + k - P_DEQ0]], b);
+    } else if (k >= P_DEQ0 && k <= P_DEQ3) {
+        db_text(v, b);
+    } else if (k < P_NPARAMS) {
         en_param_text(k, v, b);
     } else if (k >= K_EQ0 && k <= K_EQ3) {
         if (eq_freq_shown())
@@ -360,6 +384,21 @@ static void knob_set(int k, int v)
 
 /* v2.2, the EQ's frequency: HOME held on the EQ page, a band's knob moves its frequency, a sixth of an octave a
  * detent, within its range (project.c's EQ_LO .. EQ_HI) */
+static void deq_freq_turn(int b, int32_t e)      /* v2.3: the drum EQ's, the same gesture (its own ranges, by piece) */
+{
+    const en_param_t *pi = en_param_info(P_DEQF0 + b);
+    int f = (int)proj.par[P_DEQF0 + b] + (int)e;
+    char t[12], n[12];
+    f = f < pi->lo ? pi->lo : f > pi->hi ? pi->hi : f;
+    if (f == proj.par[P_DEQF0 + b])
+        return;
+    proj.par[P_DEQF0 + b] = (int16_t)f;
+    en_set(P_DEQF0 + b, f);
+    caps(n, KNOB_LABEL[V_DEQ][b], sizeof n);
+    hz_text(EQ_HZ[f], t);
+    say(n, t);
+    mark_dirty();
+}
 static void eq_freq_turn(int b, int32_t e)
 {
     int f = (int)proj.eq_freq[b] + (e > 0 ? 1 : -1) * (int)(e < 0 ? -e : e);
@@ -440,6 +479,7 @@ static void set_mode(int m)
 
 static void set_piece(int i)                    /* the piece playing kept as it is; piece i as it was left */
 {
+    en_duck();                                   /* (v2.3: all its settings at once, without a click) */
     live_neutral();
     project_piece(i);
     project_apply();
@@ -456,7 +496,7 @@ static void set_view(int v)
 {
     if (ui.view == V_LIVE && v != V_LIVE && lv.n) {   /* leaving Live: the keys let go (the scale is theirs again) */
         lv.n = 0;
-        en_live_key(EN_LK_NONE);
+        en_live_keys(EN_LK_NONE, 0);
     }
     ui.view = (uint8_t)v;
     ui.touched = -1;
@@ -574,9 +614,19 @@ static void input(void)
             ui.down_t[i] = plat_ms();
             if (i == B_SAVE)
                 ui.reset_done = 0;
-            if (i == B_EDIT && (btn >> B_HOME & 1u) && ui.view == V_EQ) {   /* v2.2: HOME + EDIT on the EQ: flat */
-                project_eq_flat();
-                say("EQ", "FLAT");
+            if (i == B_EDIT && (btn >> B_HOME & 1u) && (ui.view == V_EQ || ui.view == V_DEQ)) {   /* v2.2: HOME +
+                                                  * EDIT on the EQ: flat (v2.3: either EQ, its own) */
+                if (ui.view == V_EQ) {
+                    project_eq_flat();
+                    say("EQ", "FLAT");
+                } else {
+                    int q;
+                    for (q = 0; q < 4; q++) {
+                        proj.par[P_DEQ0 + q] = 0;
+                        en_set(P_DEQ0 + q, 0);
+                    }
+                    say("DRUM EQ", "FLAT");
+                }
                 mark_dirty();
                 ui.btn_used |= m | 1u << B_HOME;
             }
@@ -623,7 +673,10 @@ static void input(void)
         ui.turn_t = plat_ms();
     }
     if ((e = plat_enc(EN_ALGO)) != 0) {
-        set_mode(proj.par[P_MODE] + (e > 0 ? 1 : -1));
+        if (ui.view == V_VIS)                    /* v2.3: on Visuals, ALGORITHM changes the scene; the mode stays */
+            vis_scene(e > 0 ? 1 : -1);
+        else
+            set_mode(proj.par[P_MODE] + (e > 0 ? 1 : -1));
         ui.turn_t = plat_ms();
     }
     if ((e = plat_enc(EN_PRESET)) != 0) {
@@ -634,6 +687,7 @@ static void input(void)
         ui.reset_done = 1;                     /* held: the piece back to its recipe (not saved) */
         ui.btn_used |= 1u << B_SAVE;
         ui.help = 0;
+        en_duck();
         project_piece_reset();
         live_neutral();
         project_apply();
@@ -645,6 +699,9 @@ static void input(void)
         if ((e = plat_enc(EN_K1 + (int)i)) != 0) {
             if (ui.view == V_EQ && (btn >> B_HOME & 1u)) {   /* v2.2: HOME held on the EQ, the band's frequency */
                 eq_freq_turn((int)i, e);
+                ui.btn_used |= 1u << B_HOME;
+            } else if (ui.view == V_DEQ && (btn >> B_HOME & 1u)) {   /* v2.3: and on the drum EQ */
+                deq_freq_turn((int)i, e);
                 ui.btn_used |= 1u << B_HOME;
             } else {
                 turn(EN_K1 + (int)i, VIEW_KNOB[ui.view][i], e);
@@ -975,11 +1032,12 @@ static int help_lines(int b, const char *l[HELP_LINES])
         case V_PADTX: L("PAD TEXTURE"); L("CUTOFF, WIDTH, AIR,"); L(" ATTACK"); L("AGAIN: THE PAD"); break;
         case V_BELLTX: L("BELL TEXTURE"); L("DECAY, METAL, STUTTER,"); L(" SPREAD"); L("AGAIN: THE BELLS"); break;
         case V_BASSTX: L("BASS TEXTURE"); L("DRIVE, CUTOFF, SUB,"); L(" GRAIN"); L("AGAIN: THE BASS"); break;
-        case V_DRUMTX: L("DRUM TEXTURE"); L("KICK, SNARE, HAT DECAY,"); L(" CRUSH"); L("AGAIN: THE PULSE"); break;
-        case V_MASTER: L("THE MASTER"); L("STOP, REPEAT,"); L(" RESONANCE, DRIVE"); L("AGAIN: LIVE"); break;
-        case V_LIVE: L("LIVE: THE KEYS PLAY IT, HELD"); L("WHITE: REPEAT, STOP"); L("BLACK: VARIATIONS"); L("AGAIN: THE SPACE"); break;
+        case V_DRUMTX: L("DRUM TEXTURE"); L("KICK, SNARE, HAT DECAY,"); L(" CRUSH"); L("AGAIN: THE DRUM EQ"); break;
+        case V_MASTER: L("THE MASTER"); L("SLOW, REPEAT,"); L(" RESONANCE, DRIVE"); L("AGAIN: LIVE"); break;
+        case V_LIVE: L("LIVE: THE KEYS PLAY IT, HELD"); L("WHITE: REPEAT; SLOW + ANY KEY"); L("BLACK: VARIATIONS"); L("AGAIN: THE SPACE"); break;
         case V_EQ: L("THE EQ, FOR THE ROOM"); L("HOME + KNOB: FREQUENCY"); L("HOME + EDIT: FLAT"); L("AGAIN: THE GARDEN"); break;
-        case V_VIS: L("VISUALS"); L("SPEED, COMPLEXITY,"); L(" ZOOM, REACTIVITY"); L("AGAIN: SETUP"); break;
+        case V_DEQ: L("DRUM EQ, THE PULSE'S OWN"); L("HOME + KNOB: FREQUENCY"); L("HOME + EDIT: FLAT"); L("AGAIN: THE PULSE"); break;
+        case V_VIS: L("VISUALS: SPEED, COMPLEXITY,"); L(" ZOOM, REACTIVITY"); L("ALGORITHM: THE SCENE"); L("AGAIN: SETUP"); break;
         default: break;
         }
         return n;
@@ -987,9 +1045,9 @@ static int help_lines(int b, const char *l[HELP_LINES])
     switch (b) {
     case B_HOME: L("THE GARDEN"); L("TEMPO, EVOLVE, MOTION, DRIFT"); L("+ SELECT: TEMPO"); L("AGAIN: MIXER, EQ"); break;
     case B_ENV: L("THE PAD"); L("LEVEL, SWELL, BRIGHT,"); L(" VOICE"); L("AGAIN: PAD TEXTURE"); break;
-    case B_ARP: L("THE BELLS"); L("LEVEL, DENSITY, TONE,"); L(" OCTAVE"); L("AGAIN: BELL TEXTURE"); break;
+    case B_ARP: L("THE BELLS"); L("LEVEL, DENSITY, TONE,"); L(" VOICE (OCT-/OCT+: OCTAVE)"); L("AGAIN: BELL TEXTURE"); break;
     case B_LFO: L("THE BASS"); L("LEVEL, OCTAVE, GLIDE, FIFTH"); L("AGAIN: BASS TEXTURE"); break;
-    case B_SEQ: L("THE PULSE"); L("LEVEL, PATTERN, SWING, HATS"); L("AGAIN: DRUM TEXTURE"); break;
+    case B_SEQ: L("THE PULSE"); L("LEVEL, PATTERN, SWING, HATS"); L("AGAIN: DRUM TEXTURE,"); L(" DRUM EQ"); break;
     case B_SEL: L("COLOUR"); L("CHORUS, PHASER, CUTS,"); L(" ROOM"); break;
     case B_FX: L("THE SPACE"); L("ECHO, ECHO TIME, REVERB,"); L(" SIZE"); L("AGAIN: MASTER, LIVE"); break;
     case B_GLO: L("SETUP"); L("ROOT, TUNE, MIDI OUT, LIGHTS"); L("AGAIN: VISUALS"); break;
@@ -1111,12 +1169,41 @@ static void draw_main(void)
  * it a cell a knob: its name, a ring (or pips, for a switch of a few positions), the value. The
  * knob being turned is drawn on a tint. Only redrawn when what it shows changes (the rings cost a
  * square root and an arctangent per pixel). */
+/* v2.3, the DJ filter small, in its knob's cell: the response of the master's two filters as they are now, 20 Hz ..
+ * 20 kHz across, 0 to -24 dB down 8 px: the cut on the left (the low-pass) or the right (the high-pass), live */
+static void dj_mini(int32_t x0, int32_t y0, int32_t w, float hp, float lp, uint16_t c)
+{
+    int32_t i, py = -1;
+    cv_rect(x0, y0, w, 1, mix(K_BG, K_LINE, 8));
+    for (i = 0; i < w; i++) {
+        float f = 20.0f * fm_exp2f((float)i * (9.9658f / (float)(w - 1))), db = 0.0f;
+        int32_t y;
+        if (hp > 0.0f && f < hp)
+            db -= 12.0f * fm_log2f(hp / f);      /* (as heard: 12 dB an octave) */
+        if (lp > 0.0f && f > lp)
+            db -= 12.0f * fm_log2f(f / lp);
+        y = y0 + (int32_t)(fm_clampf(-db, 0.0f, 24.0f) * (8.0f / 24.0f));
+        if (py >= 0)
+            cv_line(x0 + i - 1, py, x0 + i, y, c);
+        py = y;
+    }
+}
 static void draw_knobs(void)
 {
     uint32_t h = hash(hash(2166136261u, ui.view | (uint32_t)ui.touched << 8), vis.sig), i;
     int now_touch = plat_ms() < ui.touch_until;
-    for (i = 0; i < 4; i++)
+    float dj_hp = 0.0f, dj_lp = 0.0f, dj_q = 0.0f;
+    int dj = -1;
+    for (i = 0; i < 4; i++) {
         h = hash(h, (uint32_t)knob_get(VIEW_KNOB[ui.view][i]));
+        if (VIEW_KNOB[ui.view][i] == P_DJF)
+            dj = (int)i;
+    }
+    if (dj >= 0) {                               /* v2.3: the DJ filter's cell shows it as it glides */
+        en_master_state(&dj_hp, &dj_lp, &dj_q);
+        h = hash(h, (uint32_t)(dj_hp > 0.0f ? 1.0f + 8.0f * fm_log2f(dj_hp) : 0.0f) |
+                        (uint32_t)(dj_lp > 0.0f ? 1.0f + 8.0f * fm_log2f(dj_lp) : 0.0f) << 12);
+    }
     h = hash(h, (uint32_t)now_touch);
     if (h == ui.sig[2])
         return;
@@ -1147,6 +1234,8 @@ static void draw_knobs(void)
         else
             cv_text(x + 5, 20, &FONT_B, u, hot ? K_ACC : K_TEXT);
         cv_rect(bx, by, bw, 4, mix(K_BG, c, 4));
+        if ((int)i == dj)
+            dj_mini(bx, 36, bw, dj_hp, dj_lp, c);
         if (k == K_CPU || hi <= lo)
             continue;
         if (hi - lo < 6) {                       /* a switch: its positions as steps */
@@ -1186,12 +1275,14 @@ static void leds(void)
 }
 
 /* AUTOSAVE: a few seconds after a change, while resting and quiet, nothing touched (a flash erase
- * silences the audio for a moment: never while the garden grows; SAVE saves then) */
+ * silences the audio for a moment: never while the garden grows; SAVE saves then). v2.3: quiet is the whole output
+ * under -66 dBFS, not the pad alone: the plate's and the bells' tails rang on, and the erase cut them with a pop */
 #define AUTOSAVE_QUIET 4000u
 static void autosave(void)
 {
     uint32_t now = plat_ms();
-    if (!ui.dirty || en_playing || ui.btn || ui.keys || now - ui.act_t < AUTOSAVE_QUIET || en_pad_level > 0.01f)
+    if (!ui.dirty || en_playing || ui.btn || ui.keys || now - ui.act_t < AUTOSAVE_QUIET || en_pad_level > 0.01f ||
+        en_out_level > 0.0005f)
         return;
     if (project_save() == 0) {
         ui.dirty = 0;
@@ -1266,6 +1357,15 @@ static void sp_value(int k)
         }
         sp_int(s);
         sp_cat(s == 1u ? " second" : " seconds");
+        return;
+    }
+    if (k >= P_DEQ0 && k <= P_DEQ3) {            /* v2.3, the drum EQ: the same words */
+        db_text(knob_get(k), t);
+        sp_cat(t);
+        sp_cat(" dB, ");
+        itoa_u(EQ_HZ[proj.par[P_DEQF0 + k - P_DEQ0]], t);
+        sp_cat(t);
+        sp_cat(" Hz");
         return;
     }
     if (k >= K_EQ0 && k <= K_EQ3) {              /* "plus 3.0 dB at 80 hertz" as the reader words it */
@@ -1346,6 +1446,27 @@ static void sp_page(int all)
         sp_cat(". ");
         sp_int(vis.fps);
         sp_cat(" fps");
+    }
+    if (ui.view == V_SETUP) {                    /* (v2.3) and the rest of Setup's foot, for a reader on a computer */
+        sp_cat(". Peak ");
+        sp_int(vis.cpu_max);
+        sp_cat("%, average ");
+        sp_int(hl_diag.cpu_n ? hl_diag.cpu_sum / hl_diag.cpu_n : 0u);
+        sp_cat("%, xruns ");
+        sp_int(plat_xruns());
+        sp_cat(", guard ");
+        sp_int(en_guard);
+#ifndef PLAT_HOST
+        {
+            extern uint32_t _bss_end[];
+            sp_cat(", RAM free ");
+            sp_int((uint32_t)(0x01C08000u + 96u * 1024u - (uint32_t)_bss_end));
+        }
+#endif
+        sp_cat(", stack ");
+        sp_int((uint32_t)(plat_stack_left(PLAT_STK_MAIN) < 0 ? 0 : plat_stack_left(PLAT_STK_MAIN)));
+        sp_cat(" and ");
+        sp_int((uint32_t)(plat_stack_left(PLAT_STK_IRQ) < 0 ? 0 : plat_stack_left(PLAT_STK_IRQ)));
     }
 #endif
     if (batt_words(batt())) {
@@ -1679,6 +1800,7 @@ void ui_frame(void)
     vis_tick();
     palette_now();
     en_eq_scope = ui.view == V_EQ;               /* the EQ page's meter: measured only while it is up */
+    en_deq_scope = ui.view == V_DEQ;
     if (ui.view == V_VIS && !ui.help) {          /* v2.2, Visuals: the whole screen, no header, no knob strip */
         ui.sig[0] = ui.sig[2] = 0;               /* (both drawn again as soon as they are back) */
         draw_visuals();

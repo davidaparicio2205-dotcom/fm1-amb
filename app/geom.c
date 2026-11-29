@@ -28,17 +28,38 @@
  * The four knobs (kept in the project, global): Speed, Complexity (recursion, axes), Zoom (how far and how fast the
  * camera drifts), Reactivity (how much the music moves it).
  *
+ * v2.3: now and then, pseudo-3D wireframes among them (a third of the changes): nested cubes, a torus, an icosahedron
+ * and its dual, a terrain flown over, a tunnel in perspective; turning in three axes, in thin lines, the era's colours.
+ * The whole music moves it, each source its own way (Reactivity scales all):
+ *   the kick            a push of zoom, a step of turn (and of the 3D's tumble)
+ *   the snare           a flash: the lines brighter for a moment
+ *   the hats            a shimmer: the camera trembles a pixel
+ *   a bell's (or the piano's) note   sparks, a burst for each new note
+ *   the bass            the lines' weight (the figure again a pixel over) and one more level of recursion; its chord
+ *                       changes mutate the figure, as every chord
+ *   the pad's swells    the figure breathes (its scale), in every era
+ *   the cuts, Live      glitches; Slow slows the whole page with the tape, and Pitch down with it
+ *   the DJ filter       its low-pass dims the lines, its high-pass thins them (no weight)
+ * ALGORITHM on this page changes the scene (the family), and the mode is left alone. PLAY to rest: the figure fades
+ * with the sound to near black, and only small sparks in the era's colours come now and then; PLAY again, it grows
+ * back in.
+ *
  * The screen is drawn in two strips (the canvas holds 240 x 144: rows 0..143, then 144..239), the same figure
  * generated twice, each line clipped to the strip first. No buffer of its own: a few dozen bytes of state. The audio
  * comes first as everywhere: this is the main loop's time, at 30 frames a second at most. */
 
-enum { G_TUNNEL, G_SIERP, G_CARPET, G_KOCH, G_TREE, G_KALEIDO, G_SPIRO, G_DIALS, G_NFAM };
+enum { G_TUNNEL, G_SIERP, G_CARPET, G_KOCH, G_TREE, G_KALEIDO, G_SPIRO, G_DIALS, G_N2D,
+       G_CUBES = G_N2D, G_TORUS, G_ICOSA, G_TERRAIN, G_PTUNNEL, G_NFAM };   /* (v2.3: the 3D ones) */
+static const char *const G_NAME[G_NFAM] = {"TUNNEL", "SIERPINSKI", "CARPET", "SNOWFLAKE", "TREE", "KALEIDOSCOPE",
+                                           "SPIROGRAPH", "DIALS", "CUBES", "TORUS", "ICOSAHEDRON", "TERRAIN",
+                                           "DEEP TUNNEL"};
 static struct {
-    uint32_t seed, chord, last_ms, born_ms;
+    uint32_t seed, chord, last_ms, born_ms, spark_ms, lod_ms;
     float t, zoom, rot, kick, glitch, kick_prev, cost;
+    float flash, snare_prev, hat_prev, shake, bell_prev[EN_NLOOP], burst, breath, fade, a3[3];   /* (v2.3) */
     uint8_t fam, chords, cut_n, era;
     int8_t lod;                                  /* the detail given up to keep the frame rate (0 .. -6) */
-} gv;
+} gv = {.fade = 1.0f};
 static int32_t gs_y0, gs_y1;                     /* the strip being drawn: global rows y0 .. y1 - 1 */
 static float gx_c, gx_s, gx_k;                   /* the camera: cos, sin (with the scale), and the kick's zoom */
 static uint8_t g_glow;                           /* Long Glow: the main colour's lines with a halo */
@@ -108,10 +129,11 @@ static void g_line(float ax, float ay, float bx, float by, uint16_t c)
 }
 
 /* the camera: figure coordinates (px from the centre) to the screen, turned and scaled */
+static float gx_ox, gx_oy;                       /* (v2.3) the hats' shimmer: the camera a pixel off */
 static void g_to(float x, float y, float *X, float *Y)
 {
-    *X = 120.0f + (x * gx_c - y * gx_s) * gx_k;
-    *Y = 120.0f + (x * gx_s + y * gx_c) * gx_k;
+    *X = 120.0f + gx_ox + (x * gx_c - y * gx_s) * gx_k;
+    *Y = 120.0f + gx_oy + (x * gx_s + y * gx_c) * gx_k;
 }
 static uint8_t g_mirror;                         /* Clean Signal: every line mirrored too (left to right) */
 static uint8_t g_bold;                           /* the flat style: the main colour's strokes two pixels wide */
@@ -409,6 +431,183 @@ static void fam_dials(int depth, float kick)
     }
 }
 
+/* --------------------------------------------------------- the 3D ones --- */
+/* a point turned about x, y and z (gv.a3, turns) and seen in perspective (a camera 340 back, the figure's size
+ * about 100); then the 2D camera (its turn, scale, kick) on top. Behind the eye: not drawn */
+static float g3_m[9];
+static void g3_frame(void)
+{
+    const float cx = fm_cosf(FM_TWO_PI * gv.a3[0]), sx = fm_sinf(FM_TWO_PI * gv.a3[0]), cy = fm_cosf(FM_TWO_PI * gv.a3[1]),
+                sy = fm_sinf(FM_TWO_PI * gv.a3[1]), cz = fm_cosf(FM_TWO_PI * gv.a3[2]), sz = fm_sinf(FM_TWO_PI * gv.a3[2]);
+    g3_m[0] = cy * cz, g3_m[1] = -cy * sz, g3_m[2] = sy;
+    g3_m[3] = sx * sy * cz + cx * sz, g3_m[4] = -sx * sy * sz + cx * cz, g3_m[5] = -sx * cy;
+    g3_m[6] = -cx * sy * cz + sx * sz, g3_m[7] = cx * sy * sz + sx * cz, g3_m[8] = cx * cy;
+}
+static int g3_pt(float x, float y, float z, int turn, float *X, float *Y)
+{
+    float u = x, v = y, w = z, d;
+    if (turn) {
+        u = g3_m[0] * x + g3_m[1] * y + g3_m[2] * z;
+        v = g3_m[3] * x + g3_m[4] * y + g3_m[5] * z;
+        w = g3_m[6] * x + g3_m[7] * y + g3_m[8] * z;
+    }
+    d = w + 340.0f;
+    if (d < 20.0f)
+        return 0;
+    g_to(u * (340.0f / d), v * (340.0f / d), X, Y);
+    return 1;
+}
+static void g3_seg(const float *a, const float *b, int turn, uint16_t c)
+{
+    float X0, Y0, X1, Y1;
+    if (!g3_pt(a[0], a[1], a[2], turn, &X0, &Y0) || !g3_pt(b[0], b[1], b[2], turn, &X1, &Y1))
+        return;
+    g_stroke(X0, Y0, X1, Y1, c);
+    if (g_mirror)
+        g_stroke(240.0f - X0, Y0, 240.0f - X1, Y1, c);
+}
+
+static void fam_cubes(int depth)                 /* nested cubes, each turned a little more */
+{
+    static const int8_t V[8][3] = {{-1, -1, -1}, {1, -1, -1}, {1, 1, -1}, {-1, 1, -1},
+                                   {-1, -1, 1}, {1, -1, 1}, {1, 1, 1}, {-1, 1, 1}};
+    static const uint8_t E[12][2] = {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6}, {6, 7}, {7, 4},
+                                     {0, 4}, {1, 5}, {2, 6}, {3, 7}};
+    const int n = 2 + depth / 3;
+    int i, k;
+    float a0 = gv.a3[0], a1 = gv.a3[1];
+    for (i = 0; i < n; i++) {
+        float s = 64.0f * fm_exp2f(-0.65f * (float)i), p[8][3];
+        gv.a3[0] = a0 + 0.07f * (float)i, gv.a3[1] = a1 - 0.05f * (float)i;
+        g3_frame();
+        for (k = 0; k < 8; k++)
+            p[k][0] = s * (float)V[k][0], p[k][1] = s * (float)V[k][1], p[k][2] = s * (float)V[k][2];
+        for (k = 0; k < 12; k++)
+            g3_seg(p[E[k][0]], p[E[k][1]], 1, i == 0 ? gcol[0] : i == 1 ? gcol[1] : gcol[2]);
+    }
+    gv.a3[0] = a0, gv.a3[1] = a1;
+    g3_frame();
+}
+
+static void fam_torus(int depth)                 /* a torus: its rings round the tube, and a few lines along it */
+{
+    const int M = 12 + depth * 2, N = 6 + depth / 2;
+    const float R = 78.0f, r = 30.0f;
+    int i, j;
+    float prev[3], cur[3], first[3];
+    for (i = 0; i < M; i++) {
+        const float u = (float)i * (FM_TWO_PI / (float)M), cu = fm_cosf(u), su = fm_sinf(u);
+        for (j = 0; j <= N; j++) {
+            const float v = (float)j * (FM_TWO_PI / (float)N);
+            cur[0] = (R + r * fm_cosf(v)) * cu, cur[1] = r * fm_sinf(v), cur[2] = (R + r * fm_cosf(v)) * su;
+            if (j)
+                g3_seg(prev, cur, 1, i & 1 ? gcol[1] : gcol[0]);
+            else
+                first[0] = cur[0], first[1] = cur[1], first[2] = cur[2];
+            prev[0] = cur[0], prev[1] = cur[1], prev[2] = cur[2];
+        }
+        (void)first;
+    }
+    for (j = 0; j < N; j += 2) {                 /* along the tube */
+        const float v = (float)j * (FM_TWO_PI / (float)N);
+        for (i = 0; i <= M; i++) {
+            const float u = (float)i * (FM_TWO_PI / (float)M);
+            cur[0] = (R + r * fm_cosf(v)) * fm_cosf(u), cur[1] = r * fm_sinf(v), cur[2] = (R + r * fm_cosf(v)) * fm_sinf(u);
+            if (i)
+                g3_seg(prev, cur, 1, gcol[2]);
+            prev[0] = cur[0], prev[1] = cur[1], prev[2] = cur[2];
+        }
+    }
+}
+
+static void fam_icosa(int depth)                 /* an icosahedron, its dual (a dodecahedron's points) inside */
+{
+    static const float P = 1.618034f;
+    static const int8_t V[12][3] = {{-1, 1, 0}, {1, 1, 0}, {-1, -1, 0}, {1, -1, 0}, {0, -1, 1}, {0, 1, 1},
+                                    {0, -1, -1}, {0, 1, -1}, {1, 0, -1}, {1, 0, 1}, {-1, 0, -1}, {-1, 0, 1}};
+    float p[12][3];
+    int i, k, n = 0;
+    for (i = 0; i < 12; i++) {                   /* the points: (+-1, +-phi, 0) and its cycles */
+        const float a = (float)V[i][0], b = (float)V[i][1], c = (float)V[i][2];
+        if (c == 0.0f)
+            p[i][0] = a * 54.0f, p[i][1] = b * P * 54.0f, p[i][2] = 0.0f;
+        else if (a == 0.0f)
+            p[i][0] = 0.0f, p[i][1] = b * 54.0f, p[i][2] = c * P * 54.0f;
+        else
+            p[i][0] = a * P * 54.0f, p[i][1] = 0.0f, p[i][2] = c * 54.0f;
+    }
+    for (i = 0; i < 12; i++)                     /* the edges: the pairs at the shortest distance (2) */
+        for (k = i + 1; k < 12; k++) {
+            float dx = p[i][0] - p[k][0], dy = p[i][1] - p[k][1], dz = p[i][2] - p[k][2];
+            if (dx * dx + dy * dy + dz * dz < 4.1f * 54.0f * 54.0f) {
+                g3_seg(p[i], p[k], 1, gcol[0]);
+                n++;
+            }
+        }
+    if (depth >= 3) {                            /* the dual, smaller: each face's centre joined to its neighbours'
+                                                  * as a star from the middle (cheap: the vertices' midpoints, inward) */
+        for (i = 0; i < 12; i++) {
+            float q[3] = {p[i][0] * 0.45f, p[i][1] * 0.45f, p[i][2] * 0.45f}, o[3] = {0.0f, 0.0f, 0.0f};
+            g3_seg(o, q, 1, gcol[2]);
+        }
+    }
+    (void)n;
+}
+
+static void fam_terrain(int depth, float bass)  /* a terrain flown over: a grid in perspective, its hills moving */
+{
+    const int rows = 10 + depth, cols = 10 + depth;
+    const float z0 = fm_floorf(gv.t * 0.08f), zf = gv.t * 0.08f - z0;
+    int i, j;
+    float prev[3], cur[3];
+    for (i = 0; i < rows; i++) {
+        const float zz = ((float)i - zf) * 40.0f - 120.0f, zw = z0 + (float)i;
+        for (j = 0; j <= cols; j++) {
+            const float xx = ((float)j / (float)cols - 0.5f) * 520.0f,
+                        h = 22.0f * fm_sinf(0.9f * zw + 0.02f * xx) * fm_cosf(0.013f * xx - 0.4f * zw) * (1.0f + 1.2f * bass);
+            cur[0] = xx, cur[1] = 70.0f - h, cur[2] = zz;
+            if (j)
+                g3_seg(prev, cur, 0, i < rows / 3 ? gcol[0] : i < 2 * rows / 3 ? gcol[1] : gcol[2]);
+            prev[0] = cur[0], prev[1] = cur[1], prev[2] = cur[2];
+        }
+    }
+    for (j = 0; j <= cols; j += 2) {             /* the long lines, into the distance */
+        const float xx = ((float)j / (float)cols - 0.5f) * 520.0f;
+        for (i = 0; i < rows; i++) {
+            const float zz = ((float)i - zf) * 40.0f - 120.0f, zw = z0 + (float)i,
+                        h = 22.0f * fm_sinf(0.9f * zw + 0.02f * xx) * fm_cosf(0.013f * xx - 0.4f * zw) * (1.0f + 1.2f * bass);
+            cur[0] = xx, cur[1] = 70.0f - h, cur[2] = zz;
+            if (i)
+                g3_seg(prev, cur, 0, gcol[2]);
+            prev[0] = cur[0], prev[1] = cur[1], prev[2] = cur[2];
+        }
+    }
+}
+
+static void fam_ptunnel(int depth)              /* a tunnel in perspective: squares (or hexagons) coming at you */
+{
+    uint32_t r = gv.seed;
+    const int sides = (grand(&r) & 1u) ? 4 : 6, n = 8 + depth;
+    const float zf = gv.t * 0.05f - fm_floorf(gv.t * 0.05f);
+    int i, k;
+    float prev[8][3];
+    for (i = n - 1; i >= 0; i--) {
+        const float z = ((float)i + 1.0f - zf) * 90.0f - 200.0f, a0 = 0.02f * gv.t + 0.15f * (float)i;
+        float cur[8][3];
+        for (k = 0; k < sides; k++) {
+            const float a = a0 + (float)k * (FM_TWO_PI / (float)sides);
+            cur[k][0] = 110.0f * fm_cosf(a), cur[k][1] = 110.0f * fm_sinf(a), cur[k][2] = z;
+        }
+        for (k = 0; k < sides; k++) {
+            g3_seg(cur[k], cur[(k + 1) % sides], 0, i < n / 3 ? gcol[0] : gcol[1]);
+            if (i < n - 1)
+                g3_seg(cur[k], prev[k], 0, gcol[2]);
+        }
+        for (k = 0; k < sides; k++)
+            prev[k][0] = cur[k][0], prev[k][1] = cur[k][1], prev[k][2] = cur[k][2];
+    }
+}
+
 /* ------------------------------------------------------------- glitches --- */
 static void row_rot(uint16_t *row, int32_t n, int32_t k)   /* a row turned k pixels, in place (three reversals) */
 {
@@ -466,6 +665,11 @@ static void g_figure(int depth, float bass, float pad)
     case G_TREE: fam_tree(depth, bass); break;
     case G_KALEIDO: fam_kaleido(depth); break;
     case G_DIALS: fam_dials(depth, gv.kick); break;
+    case G_CUBES: fam_cubes(depth); break;
+    case G_TORUS: fam_torus(depth); break;
+    case G_ICOSA: fam_icosa(depth); break;
+    case G_TERRAIN: fam_terrain(depth, bass); break;
+    case G_PTUNNEL: fam_ptunnel(depth); break;
     default: fam_spiro(depth); break;
     }
 }
@@ -501,6 +705,26 @@ static void g_overlay(void)                       /* a knob turning: its name an
     }
 }
 
+static void g_family(uint8_t f, uint32_t now)    /* a new scene: its own start */
+{
+    gv.fam = (uint8_t)(f % G_NFAM);
+    gv.chords = 0;
+    gv.born_ms = now;
+    gv.zoom = 0.0f;
+}
+static uint8_t g_next(void)                       /* every few chords: another family; a 3D one at most every other */
+{
+    uint8_t f = (uint8_t)((gv.fam + 1u + (gv.seed >> 8) % (G_NFAM - 1u)) % G_NFAM);
+    if (gv.fam >= G_N2D && f >= G_N2D)
+        f = (uint8_t)((gv.seed >> 12) % G_N2D);
+    return f;
+}
+static void vis_scene(int d)                     /* ALGORITHM on this page: the next scene, or the last */
+{
+    g_family((uint8_t)((gv.fam + (d > 0 ? 1 : G_NFAM - 1)) % G_NFAM), plat_ms());
+    say("SCENE", G_NAME[gv.fam]);
+}
+
 static void draw_visuals(void)
 {
     uint32_t now = plat_ms(), dtm, t0;
@@ -520,7 +744,8 @@ static void draw_visuals(void)
     ui.main_t = now;
     vis.frames++;
     t0 = plat_ticks24();
-    dt = (float)(dtm > 100u ? 100u : dtm) * (era == 0 ? 0.6f : 1.0f) * speed;
+    dt = (float)(dtm > 100u ? 100u : dtm) * (era == 0 ? 0.6f : 1.0f) * speed * fm_clampf(en_tape_speed, 0.05f, 1.0f);
+    /* (v2.3: Slow slows the page with the tape) */
     /* the music: a chord change mutates the figure (every few, another family); the kick pushes; the cuts and Live
      * glitch */
     {
@@ -536,12 +761,8 @@ static void draw_visuals(void)
         if (c != gv.chord) {
             gv.chord = c;
             gv.seed = gv.seed * 2654435761u + c;
-            if (++gv.chords >= 3u + (gv.seed >> 30)) {
-                gv.chords = 0;
-                gv.fam = (uint8_t)((gv.fam + 1u + (gv.seed >> 8) % (G_NFAM - 1u)) % G_NFAM);
-                gv.born_ms = now;
-                gv.zoom = 0.0f;
-            }
+            if (++gv.chords >= 3u + (gv.seed >> 30))
+                g_family(g_next(), now);
         }
     }
     kick = en_drum_glow[0];
@@ -558,6 +779,34 @@ static void draw_visuals(void)
     if (en_live_act >= 0)
         gv.glitch = fm_maxf(gv.glitch, react * (era == 3 ? 0.8f : 0.45f));
     gv.glitch *= 0.88f;
+    {   /* v2.3, the rest of the music: the snare a flash, the hats a shimmer, each bell's note a burst of sparks */
+        int l;
+        const float sn = en_snare_glow, ht = fm_maxf(en_drum_glow[1], en_snare_glow > 0.5f ? 0.0f : en_drum_glow[2]);
+        if (sn > gv.snare_prev + 0.2f)
+            gv.flash = fm_maxf(gv.flash, react);
+        if (ht > gv.hat_prev + 0.2f)
+            gv.shake = react * 1.5f;
+        gv.snare_prev = sn, gv.hat_prev = ht;
+        for (l = 0; l < EN_NLOOP; l++) {
+            if (en_loop_glow[l] > gv.bell_prev[l] + 0.3f)
+                gv.burst = fm_minf(gv.burst + react, 2.0f);
+            gv.bell_prev[l] = en_loop_glow[l];
+        }
+        gv.flash *= 0.8f;
+        gv.burst *= 0.82f;
+        gx_ox = gv.shake > 0.2f ? (float)((int32_t)(now & 2u) - 1) * gv.shake : 0.0f;
+        gx_oy = gv.shake > 0.2f ? (float)((int32_t)(now >> 1 & 2u) - 1) * gv.shake * 0.5f : 0.0f;
+        gv.shake *= 0.6f;
+        gv.breath += (pad - gv.breath) * 0.08f;  /* the pad's swells, smoothed */
+        gv.a3[0] += dt * 0.000035f;              /* the 3D's tumble, the kick a step of it */
+        gv.a3[1] += dt * 0.00006f;
+        gv.a3[2] += dt * 0.00002f;
+        if (gv.kick > 0.3f)
+            gv.a3[1] += 0.004f * gv.kick;
+        gv.fade += ((en_playing ? 1.0f : 0.0f) - gv.fade) *
+                   fm_minf((float)(dtm > 100u ? 100u : dtm) * (en_playing ? 1.0f / 500.0f : 1.0f / 1300.0f), 1.0f);
+                                                 /* PLAY: the page with the sound (out ~1.3 s, in ~0.5 s) */
+    }
     gv.t += dt * 0.06f;
     gv.zoom += dt * 0.00012f * (0.2f + 1.8f * zk);
     if (gv.zoom >= 1.0f)
@@ -568,6 +817,7 @@ static void draw_visuals(void)
         float k = 1.0f + 0.08f * react * gv.kick, born = fm_minf((float)(now - gv.born_ms) * (1.0f / 500.0f), 1.0f);
         if (era == 1)
             k *= 1.0f + 0.05f * (vis.breath - 0.5f) + 0.05f * bass * react;
+        k *= 1.0f + 0.07f * react * (gv.breath - 0.35f);   /* (v2.3) the pad's swells, in every era */
         k *= 0.85f + 0.3f * zk * (0.5f + 0.5f * fm_sinf(gv.t * 0.004f));
         if (era != 2)                            /* (Clean Signal changes cleanly: no growing in) */
             k *= born * (2.0f - born);
@@ -585,12 +835,27 @@ static void draw_visuals(void)
             gcol[0] = mix(K_DIM, K_TEXT, b), gcol[1] = K_ACC, gcol[2] = K_LINE;
         else
             gcol[0] = mix(K_DIM, K_TEXT, b), gcol[1] = K_ACC, gcol[2] = K_BASS;
+        if (gv.flash > 0.05f)                    /* (v2.3) the snare's flash */
+            gcol[0] = mix(gcol[0], era == 2 || era == 3 ? K_ACC : K_TEXT, (int)(16.0f * fm_minf(gv.flash, 1.0f)));
+        {   /* the DJ filter's low-pass dims them; and the pause's fade */
+            const float dim = (proj.par[P_DJF] < 0 ? 1.0f + (float)proj.par[P_DJF] * 0.012f : 1.0f) * gv.fade;
+            if (dim < 0.99f) {
+                int i, a = (int)(16.0f * dim + 0.5f);
+                for (i = 0; i < 3; i++)
+                    gcol[i] = mix(K_BG, gcol[i], a < 0 ? 0 : a);
+            }
+        }
     }
     g_glow = (uint8_t)(era == 1 && gv.lod > -3); /* (deep in the detail given up: the halo and the weight go too) */
-    g_bold = (uint8_t)(era >= 2 && gv.lod > -3);                /* the flat style's weight (After Dark keeps its hairlines; Long Glow's
+    g_bold = (uint8_t)(era >= 2 && gv.lod > -3 && proj.par[P_DJF] <= 10);   /* the flat style's weight (After Dark keeps its hairlines; Long Glow's
                                                   * halo is its weight: both would cost a frame rate under 24 there) */
     g_mirror = (uint8_t)(era == 2 && gv.fam != G_KALEIDO && gv.fam != G_TUNNEL && gv.fam != G_KOCH &&
-                         gv.fam != G_DIALS);   /* (those are symmetric already, or would collide) */
+                         gv.fam != G_DIALS && gv.fam < G_N2D);   /* (those are symmetric already, or would collide;
+                                                  * the 3D ones turn in depth) */
+    if (gv.fam >= G_N2D)
+        g3_frame();
+    if (gv.fam == G_TERRAIN)                     /* (the terrain flown level: no roll) */
+        gx_c = 1.0f, gx_s = 0.0f;
     for (s = 0; s < 2; s++) {                    /* two strips: rows 0..143, then 144..239 */
         uint32_t h = s ? 96u : 144u;
         cv_begin(240, h, K_BG);
@@ -599,20 +864,39 @@ static void draw_visuals(void)
         cv_oy = -gs_y0;                          /* (px_mix, px_add: global rows, this strip's canvas) */
         cv_y0 = 0;
         cv_y1 = (int32_t)h;
-        g_figure(depth, bass * react, pad);
-        if (bass * react > 0.45f && era != 2) {  /* the bass's weight: the figure again, a pixel over */
-            uint8_t gl = g_glow;
-            g_glow = 0;
-            gx_k *= 1.006f;
-            g_figure(depth > 2 ? depth - 2 : 0, bass * react, pad);
-            gx_k *= 1.0f / 1.006f;
-            g_glow = gl;
+        if (gv.fade > 0.06f) {
+            const int dd = depth + (bass * react > 0.5f && depth < 8);   /* (v2.3) the bass: a level more */
+            g_figure(dd, bass * react, pad);
+            if (bass * react > 0.45f && era != 2 && gv.fam < G_N2D) {   /* the bass's weight: the figure again, a
+                                                  * pixel over */
+                uint8_t gl = g_glow;
+                g_glow = 0;
+                gx_k *= 1.006f;
+                g_figure(dd > 2 ? dd - 2 : 0, bass * react, pad);
+                gx_k *= 1.0f / 1.006f;
+                g_glow = gl;
+            }
+            if (era == 1 && bells * react > 0.05f)
+                g_sparks(bells * react + 0.4f * gv.burst);
+            else if (bells * react > 0.25f || gv.burst > 0.1f)
+                g_sparks(fm_maxf((bells * react - 0.25f) * 0.6f, 0.0f) + 0.4f * gv.burst);
+        } else {   /* resting: near black, a few small sparks now and then in the era's colours */
+            uint32_t r = gv.spark_ms * 2654435761u;
+            int i, n = (int)(grand(&r) % 3u) + 1;
+            if (now - gv.spark_ms > 260u + grand(&r) % 900u)
+                gv.spark_ms = now;
+            if (now - gv.spark_ms < 120u)
+                for (i = 0; i < n; i++) {
+                    int32_t x = (int32_t)(grand(&r) % 232u) + 4, y = (int32_t)(grand(&r) % 232u) + 4;
+                    uint16_t c = i & 1 ? K_ACC : (era == 1 ? K_BELL : K_TEXT);
+                    if (y >= gs_y0 && y < gs_y1) {
+                        px_mix(x, y, c, 220);
+                        px_mix(x - 1, y, c, 70), px_mix(x + 1, y, c, 70);
+                        px_mix(x, y - 1, c, 70), px_mix(x, y + 1, c, 70);
+                    }
+                }
         }
-        if (era == 1 && bells * react > 0.05f)
-            g_sparks(bells * react);
-        else if (era != 1 && bells * react > 0.25f)
-            g_sparks((bells * react - 0.25f) * 0.6f);
-        if (era == 0) {                          /* After Dark's grain */
+        if (era == 0 && gv.fade > 0.06f) {       /* After Dark's grain */
             uint32_t r = now * 2654435761u + (uint32_t)s;
             int i;
             for (i = 0; i < 220; i++) {
@@ -621,7 +905,7 @@ static void draw_visuals(void)
                        40 + (int)(q >> 21 & 63u));
             }
         }
-        if (era == 3 || gv.glitch > 0.08f)
+        if ((era == 3 || gv.glitch > 0.08f) && gv.fade > 0.06f)
             g_glitch(era == 3 ? fm_maxf(gv.glitch, 0.25f) : gv.glitch, era == 3);
         if (s)
             g_overlay();
@@ -643,9 +927,11 @@ static void draw_visuals(void)
         if (d > hl_diag.draw_max && now > 5000u)
             hl_diag.draw_max = d;
         gv.cost += ((float)d * (1.0f / 24000.0f) - gv.cost) * 0.25f;   /* ms, smoothed over a few frames */
-        if (gv.cost > 30.0f && gv.lod > -6)
-            gv.lod--, gv.cost = 25.0f;           /* (then wait for the new cost to show) */
-        else if (gv.cost < 20.0f && gv.lod < 0)
-            gv.lod++, gv.cost = 25.0f;
+        /* (v2.3) and the frame rate itself: under 25 a second (the audio's load takes the main loop's time too, which
+         * the drawing's own cost does not see), a level given up; back only at 28 and a cheap frame, 2 s apart */
+        if ((gv.cost > 28.0f || (vis.fps && vis.fps < 25u && now - gv.lod_ms > 1200u)) && gv.lod > -6)
+            gv.lod--, gv.cost = 25.0f, gv.lod_ms = now;   /* (then wait for the new cost to show) */
+        else if (gv.cost < 18.0f && vis.fps >= 28u && gv.lod < 0 && now - gv.lod_ms > 2000u)
+            gv.lod++, gv.cost = 25.0f, gv.lod_ms = now;
     }
 }

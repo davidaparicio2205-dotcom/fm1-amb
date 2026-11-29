@@ -41,8 +41,15 @@ static const en_param_t PARAMS[P_NPARAMS] = {
     {"Drive", 0, 100, 0},     {"Cutoff", 0, 100, 100},  {"Sub", -50, 50, 0},      {"Grain", 0, 100, 0},
     {"Kick", -50, 50, 0},     {"Snare", -50, 50, 0},    {"Hat decay", -50, 50, 0}, {"Crush", 0, 100, 0},
     {"Cuts", 0, 100, 0},      {"Cut style", 0, EN_NERAS - 1, 0},
-    {"Repeat", 0, 4, 0},      {"Stop", 0, 100, 0},      {"Wash", 0, 100, 0},      {"DJ filter", -50, 50, 0},
+    {"Repeat", 0, 4, 0},      {"Slow", 0, 100, 0},      {"Wash", 0, 100, 0},      {"DJ filter", -50, 50, 0},
+    {"Low", -24, 24, 0},      {"Low mid", -24, 24, 0},  {"High mid", -24, 24, 0}, {"High", -24, 24, 0},
+    {"Low Hz", 0, 12, 4},     {"Low mid Hz", 8, 28, 16}, {"High mid Hz", 28, 46, 39}, {"High Hz", 42, 52, 48},
+    {"Voice", 0, EN_NBV - 1, 0},
 };
+const uint16_t EN_EQ_HZ[EN_EQ_NHZ] = {40, 45, 50, 56, 63, 71, 80, 90, 100, 112, 125, 140, 160, 180, 200, 224, 250, 280,
+                                      315, 350, 400, 450, 500, 560, 630, 710, 800, 900, 1000, 1120, 1250, 1400, 1600,
+                                      1800, 2000, 2240, 2500, 2800, 3000, 3500, 4000, 4500, 5000, 5600, 6300, 7100,
+                                      8000, 9000, 10000, 11200, 12500, 14000, 16000};
 const en_param_t *en_param_info(int i) { return (i >= 0 && i < P_NPARAMS) ? &PARAMS[i] : &PARAMS[0]; }
 
 /* the pieces: eight recipes for the whole garden (the FM-1's PRESETS, the web app's cards), two an era
@@ -88,6 +95,7 @@ void en_piece(int i, int16_t *par, uint16_t *pool)
 }
 
 static const char *const PADTONE_NAME[4] = {"Rhodes", "Voices", "Strings", "Formant"};
+static const char *const BVOICE_NAME[EN_NBV] = {"Bells", "Piano", "Felt"};
 static const char *const PATTERN_NAME[8] = {"None", "Heart", "Half", "'80s", "Four", "UK", "2-step", "Broken"};
 static const char *const ETIME_NAME[6] = {"1/4.", "1/2", "1/2.", "1 bar", "2 bars", "4 bars"};
 static const float ETIME_BEATS[6] = {1.5f, 2.0f, 3.0f, 4.0f, 8.0f, 16.0f};
@@ -142,6 +150,10 @@ void en_param_text(int i, int v, char *b)
         s = "Open";
     else if (i == P_DJF && v == 0)
         s = "Flat";
+    else if (i >= P_DEQ0 && i <= P_DEQ3 && v == 0)
+        s = "0 dB";
+    else if (i == P_BVOICE)
+        s = BVOICE_NAME[(unsigned)v < EN_NBV ? v : 0];
     if (s) {
         int k = 0;
         while (s[k] && k < 9) {
@@ -172,8 +184,20 @@ void en_param_text(int i, int v, char *b)
         *b = 0;
         return;
     }
-    if (i == P_HPF || i == P_LPF) {              /* the cutoff, as heard: "120Hz", "4.2k" */
-        float f = i == P_HPF ? hp_hz((float)v * 0.01f) : lp_hz((float)(100 - v) * 0.01f);
+    if (i >= P_DEQ0 && i <= P_DEQ3) {            /* half dB: "+3.5dB" */
+        int a = v < 0 ? -v : v;
+        *b++ = v < 0 ? '-' : '+';
+        b = itoa_s(a / 2, b);
+        *b++ = '.';
+        *b++ = a & 1 ? '5' : '0';
+        *b++ = 'd', *b++ = 'B';
+        *b = 0;
+        return;
+    }
+    if (i == P_HPF || i == P_LPF || (i >= P_DEQF0 && i <= P_DEQF3)) {   /* the cutoff, as heard: "120Hz", "4.2k" */
+        float f = i == P_HPF ? hp_hz((float)v * 0.01f)
+                  : i == P_LPF ? lp_hz((float)(100 - v) * 0.01f)
+                               : (float)EN_EQ_HZ[(unsigned)v < EN_EQ_NHZ ? v : 0];
         int hz = (int)(f + 0.5f);
         if (hz < 1000) {
             b = itoa_s(hz, b);
@@ -343,7 +367,7 @@ const char *en_chord_name(const int *pcs, int n, char *buf)
 }
 
 /* ------------------------------------------------------------ commands --- */
-enum { C_SET, C_POOL, C_PLAY, C_NEXT, C_FREEZE, C_SEED, C_PANIC, C_CLOCK, C_REGROW, C_LIVE, C_LAMT, C_EQG, C_EQF };
+enum { C_SET, C_POOL, C_PLAY, C_NEXT, C_FREEZE, C_SEED, C_PANIC, C_CLOCK, C_REGROW, C_LIVE, C_LAMT, C_EQG, C_EQF, C_DUCK };
 #define QN 128u                                 /* a piece change posts ~62 */
 static uint32_t q[QN];
 static volatile uint32_t q_w, q_r;
@@ -366,14 +390,17 @@ void en_panic(void) { post(C_PANIC, 0, 0); }
 void en_clock(int msg) { post(C_CLOCK, msg, 0); }
 void en_regrow(void) { post(C_REGROW, 0, 0); }
 void en_live_key(int act) { post(C_LIVE, act + 1, 0); }
+void en_live_keys(int act, int slow) { post(C_LIVE, act + 1, slow); }
 void en_live_amt(int which, int v) { post(C_LAMT, which, v); }
+void en_duck(void) { post(C_DUCK, 0, 0); }
 void en_eq(int band, int gain_hdb, int hz)
 {
     post(C_EQG, band & 3, gain_hdb < -24 ? -24 : gain_hdb > 24 ? 24 : gain_hdb);
     post(C_EQF, band & 3, hz < 20 ? 20 : hz > 20000 ? 20000 : hz);
 }
 static void eq_target(int b, int which, int v);
-static void live_key(int act);
+static void deq_target(int b, int which, int v);
+static void live_key(int act, int slow);
 static int16_t live_amt[2] = {100, 0};
 
 /* -------------------------------------------------------------- state --- */
@@ -386,6 +413,7 @@ volatile float en_loop_glow[EN_NLOOP];
 volatile uint8_t en_drum_pos[EN_NDRUM];
 volatile uint32_t en_drum_pat[EN_NDRUM];
 volatile float en_drum_glow[EN_NDRUM];
+volatile float en_snare_glow;
 volatile uint32_t en_bars;
 volatile float en_arc;
 volatile uint8_t en_pulse_rest;
@@ -663,9 +691,27 @@ typedef struct {
     float rs;                                   /* its send to the plate (0.7; a Long Glow shimmer's more) */
     int32_t wait;
     uint8_t on, note, loop;
+    uint8_t voice;                               /* (v2.3) EN_BV_*: the voice it was struck with */
 } bell_t;
 static bell_t bell[NBELL];
 static float bell_vol, btone;
+/* v2.3, the bells' other voices (P_BVOICE): a piano, and a felt piano, played by the same loops an octave lower.
+ * Additive: four partials of a string (stretched by its stiffness, f_n = n f (1 + B n^2 / 2)), each falling in two
+ * stages (the prompt sound, then the aftersound), the higher ones and the higher notes sooner; a second string a
+ * little sharp beating against the first; the hammer a short burst of low-passed noise (the felt's softer, darker,
+ * longer: the mechanism heard). Its own state, the strike's (bell_t keeps the rest) */
+#define PN_N 4
+#ifndef PN_GAIN
+#define PN_GAIN 2.9f                             /* as loud as the bells (the renders' loudness, the eight pieces) */
+#endif
+typedef struct {
+    float ph[PN_N], inc[PN_N], as[PN_N], af[PN_N], ds[PN_N], df[PN_N];   /* phases, increments, the two stages' levels
+                                                  * and their decays (log2, a sample) */
+    float ph2, inc2;                             /* the second string */
+    float hn, hd, hk, hz;                        /* the hammer: its level, decay, low-pass, state */
+    float ar, a1;                                /* the strike's rise; the first partial's level at the strike */
+} pn_t;
+static pn_t pn[NBELL];
 static int8_t loop_note[EN_NLOOP][EN_LOOP_MAX];
 static uint8_t loop_vel[EN_NLOOP][EN_LOOP_MAX], loop_pos[EN_NLOOP];
 static const uint8_t LOOP_BASE[EN_NLOOP] = {72, 67, 79, 62};     /* each loop's register */
@@ -698,6 +744,7 @@ static float ch_buf[2][CH_N];
 static float chorus, phaser, room;
 static int32_t gate_hold;                        /* samples the room's gate stays open */
 static void room_init(void);
+static void tame_init(void);
 static float rev_in_gain = 1.0f;                /* falls to 0 while frozen */
 
 /* -------------------------------------------------------------- harmony --- */
@@ -873,6 +920,53 @@ static const float LOOP_IDX[EN_NLOOP] = {1.0f, 0.55f, 1.5f, 0.8f}, LOOP_DEC[EN_N
 static const int8_t LOOP_RAT[EN_NLOOP] = {0, 0, 1, -1};
 
 static float bell_short = 1.0f;                 /* a stutter's strikes ring short (0.25): fewer voices at once */
+/* (v2.3) a piano's strike: note n (the bells' own), the bells' t60 (with Decay and a stutter's
+ * shortening in it) setting the first partial's. Bell tone: the hammer's hardness (brighter), Metal: the string's
+ * stiffness (more stretched, more metallic), Spread and the stutter as the bells'. */
+static void piano_strike(int i, int n, float vel, float t60)
+{
+    static const float LG[PN_N] = {0.0f, 1.0f, 1.585f, 2.0f};   /* log2 of the partials' numbers */
+    pn_t *q = &pn[i];
+    bell_t *v = &bell[i];
+    const int felt = v->voice == EN_BV_FELT;
+    const float reg = fm_clampf((float)(n - 60) * (1.0f / 24.0f), -1.0f, 1.0f),
+                f = v->cinc,                     /* (the bell's own note) */
+                B = 0.0002f + 0.0003f * fm_maxf(reg, 0.0f) + (float)par[P_METAL] * 0.00004f,
+                hard = fm_clampf(0.35f + 0.5f * btone + 0.35f * vel, 0.0f, 1.2f),
+                p = (felt ? 2.6f : 1.6f) - (felt ? 0.6f : 1.0f) * hard,   /* the partials' fall: 1 / n^p */
+                t1 = t60 * (felt ? 0.75f : 1.35f) * fm_clampf(1.15f - 0.45f * reg, 0.5f, 1.6f);
+    float sum = 0.0f;
+    int k;
+    for (k = 0; k < PN_N; k++) {
+        const float m = (float)(k + 1), a = fm_exp2f(-p * LG[k]),
+                    tn = t1 / (1.0f + 0.55f * (float)k * (1.0f + 0.5f * reg));   /* the higher, the sooner */
+        q->ph[k] = 0.0f;
+        q->inc[k] = f * m * (1.0f + 0.5f * B * m * m);
+        {   /* warm on the FM-1's speaker: a partial above 1.8 kHz softer as it goes up (as the top bells), where a
+             * pure partial pierces */
+            const float fh = q->inc[k] * EN_SR, w = fh > 1800.0f ? 1800.0f / fh : 1.0f;
+            if (q->inc[k] > 0.45f)
+                q->inc[k] = 0.0f, q->as[k] = q->af[k] = 0.0f;   /* (above Nyquist: silent) */
+            else
+                q->af[k] = 0.55f * a * w * w, q->as[k] = 0.45f * a * w * w;
+        }
+        q->ds[k] = -9.9548f / (tn * EN_SR);      /* (log2 of each sample's decay: -60 dB in tn) */
+        q->df[k] = -9.9548f / (tn * 0.16f * EN_SR);
+        sum += a;
+    }
+    for (k = 0; k < PN_N; k++) {                 /* the strike's level: vel, whatever the hardness */
+        q->af[k] *= vel / sum;
+        q->as[k] *= vel / sum;
+    }
+    q->a1 = q->af[0] + q->as[0];
+    q->ph2 = 0.25f;
+    q->inc2 = q->inc[0] * 1.0007f;               /* the second string, 1.2 cents sharp */
+    q->hn = vel * (felt ? 0.10f : 0.13f) * (0.6f + 0.6f * hard);
+    q->hd = fm_expf(-6.9f / ((felt ? 0.03f : 0.012f) * EN_SR));
+    q->hk = felt ? 0.10f : 0.32f;
+    q->hz = 0.0f;
+    q->ar = felt ? 0.006f : 0.03f;               /* the rise: ~4 ms felt, ~1 ms */
+}
 static float bell_rs = 0.7f;                    /* the next strike's plate send */
 static void bell_voice(int l, int n, float vel, int32_t wait)
 {
@@ -917,6 +1011,9 @@ static void bell_voice(int l, int n, float vel, int32_t wait)
     v->gr = fm_sinf(p);
     v->wait = wait;
     v->rs = bell_rs;
+    v->voice = (uint8_t)par[P_BVOICE];
+    if (v->voice != EN_BV_BELLS)
+        piano_strike((int)(v - bell), n, vel, t60);
     en_loop_glow[l] = 1.0f;
     midi(0x91, (uint32_t)n, (uint32_t)(vel * 110.0f));
 }
@@ -1028,6 +1125,8 @@ static void drum_fire(int d, float vel)
         break;
     }
     en_drum_glow[d] = 1.0f;
+    if (d == 2 && drum[2].snare)
+        en_snare_glow = 1.0f;                    /* (v2.3: the Visuals tell the snare from the open hat) */
     midi(0x99, v->note, (uint32_t)(vel * 100.0f));
     midi(0x89, v->note, 0);
 }
@@ -1431,6 +1530,8 @@ static void apply(int p, int v)
         if (!v)
             en_midi_out(0xB0, 123, 0);
         break;
+    case P_DEQ0: case P_DEQ1: case P_DEQ2: case P_DEQ3: deq_target(p - P_DEQ0, 0, v); break;
+    case P_DEQF0: case P_DEQF1: case P_DEQF2: case P_DEQF3: deq_target(p - P_DEQF0, 1, EN_EQ_HZ[v]); break;
     default: break;
     }
 }
@@ -1492,6 +1593,7 @@ void en_init(void)
         sint[i] = fm_sinf((float)i * (FM_TWO_PI / (float)SN));
     plate_init();
     room_init();
+    tame_init();
     for (i = 0; i < CH_N; i++)
         ch_buf[0][i] = ch_buf[1][i] = 0.0f;
     for (i = 0; i < TAPE_N; i++)
@@ -1584,6 +1686,10 @@ static void play_stop(void)
     int d;
     for (d = 0; d < EN_NDRUM; d++)
         drum[d].wait = 0;                        /* a swung hit still waiting stays unplayed */
+    for (d = 0; d < NBELL; d++)                  /* (v2.3) and a bell's strike still waiting (a stutter's, the cuts'):
+                                                  * it struck in the fade, a small pop */
+        if (bell[d].on && bell[d].wait > 0)
+            bell[d].on = 0;
     en_playing = 0;
     pad_gate = 0.0f;
     if (!en_ext)
@@ -1591,8 +1697,19 @@ static void play_stop(void)
     notes_off();
 }
 
+/* v2.3, a piece's change without a click: its settings all land at once (the pad's colour among them, under voices
+ * sounding), so the UI posts a duck first. The output goes down (15 ms), and only then are the commands after it taken;
+ * then it comes back (30 ms) */
+static uint8_t dk_wait;                          /* commands held until the output is down */
+static float dk_g = 1.0f, dk_t = 1.0f;
 static void drain(void)
 {
+    if (dk_wait) {
+        if (dk_g > 0.0f)
+            return;
+        dk_wait = 0;
+        dk_t = 1.0f;
+    }
     while (q_r != q_w) {
         uint32_t c = q[q_r % QN];
         int a = (int)(c >> 16 & 0xFFu), b = (int)(int16_t)(c & 0xFFFFu);
@@ -1639,13 +1756,17 @@ static void drain(void)
             break;
         case C_PANIC: quiet(); break;
         case C_REGROW: regrow(); break;
-        case C_LIVE: live_key(a - 1); break;
+        case C_LIVE: live_key(a - 1, b); break;
         case C_LAMT:
             if (a == 0 || a == 1)
                 live_amt[a] = (int16_t)(b < 0 ? 0 : b > 100 ? 100 : b);
             break;
         case C_EQG: eq_target(a, 0, b); break;
         case C_EQF: eq_target(a, 1, b); break;
+        case C_DUCK:
+            dk_t = 0.0f;
+            dk_wait = 1;
+            return;                              /* the rest once the output is down */
         }
     }
 }
@@ -1664,13 +1785,19 @@ static void drain(void)
 #endif
 /* the guard (v2.1): only against a real risk of an xrun. The device times its render (en_ticks: TIMER4, 24 MHz, the
  * block's real time the budget). When the render's load, smoothed as the platform's (16 blocks), passes 88 %, or one
- * block alone passes 95 %, the least audible of v2's costs is set aside, one at a time (one a block at most): 1 Air,
- * 2 Crush's sample hold, 3 new cuts (and the cut buffer's recording), 4 the bass's Grain and Drive. Under 75 % for 2 s
+ * block alone passes 95 % (v2.3: 80 % and 90 %), the least audible of v2's costs is set aside, one at a time (one a
+ * block at most): 1 Air,
+ * 2 Crush's sample hold, 3 new cuts (and the cut buffer's recording), 4 the bass's Grain and Drive (v2.3: 1 also the
+ * pad's flares' tamer, 2 also the piano's two upper partials and second string). Under 75 % (v2.3: 70 %) for 2 s
  * the last comes back. What the player is turning (the master, the DJ filter, Wash, LIVE) is never touched, nor the
  * eras' sound; the header shows a small mark while anything is set aside. 0: no guard */
 #ifndef HL_GUARD
 #define HL_GUARD 1
 #endif
+/* v2.3: sooner, from the FM-1's own numbers (its load jumps the moment Slow is pressed over a repeat, with the piano
+ * and both EQs on: 5 xruns at a peak of 96 % with v2.2's 88 % and 95 %) */
+#define GUARD_AVG 0.80f
+#define GUARD_ONE 0.90f
 static uint8_t guard;                            /* how many steps are set aside now (0: none, at most 4) */
 volatile uint8_t en_guard;                       /* (for the screen and the gate) */
 #define BLK 256
@@ -1692,6 +1819,35 @@ static int ch_w;
 static float ch_lfo, ch_dir = 1.0f;
 static float ph_z[2][4], ph_fb[2], ph_lfo;
 
+/* v2.3, the pad's resonances tamed, only where they flare (the player: "some of the pad's frequencies shoot up and
+ * hurt a little"). In the renders the pad's 2..6 kHz rise now and then 8 to 16 dB over their own median for a second or
+ * two (Glass Choir's and Static Folk's formants, Glitch Garden's strings), with the rest of the pad where it was.
+ * The measure: the pad (both sides summed) through a 4th-order high-pass at 2 kHz, its power a chunk at a time (rising
+ * in 5 ms, falling in 60 ms), against its own average over 30 s and against the whole pad's power. While it stands
+ * more than TAME_OVER dB above its average, or above TAME_CEIL of the pad (-24 dB: only Glass Choir's and Glitch
+ * Garden's pads pass it, a tenth of the time), the band is held at that line, never taken down more than 6 dB, by
+ * subtracting part of a band-pass at 2.6 kHz (Q 0.6) from each side. Below, nothing changes; nor for a band too quiet
+ * to hear (under -40 dB of the pad). HL_V22: the null test's switch, v2.3's chosen changes to the
+ * sound off (this, and the drums' weight) */
+#ifndef HL_V22
+#define HL_V22 0
+#endif
+#ifndef TAME_OVER
+#define TAME_OVER 3.0f                           /* dB over the band's own 30 s */
+#endif
+#define TAME_CEIL 0.004f                         /* and the band's share of the pad's power: -24 dB */
+static float tm_a1, tm_a2, tm_a3, tm_h1, tm_h2, tm_h3, tm_z[2][2], tm_d[2][2], tm_eb, tm_et, tm_avg, tm_k;
+static void tame_init(void)
+{
+    float g = fm_tanf(FM_PI * 2600.0f / EN_SR), k = 1.0f / 0.6f;
+    tm_a1 = 1.0f / (1.0f + g * (g + k));
+    tm_a2 = g * tm_a1;
+    tm_a3 = g * tm_a2;
+    g = fm_tanf(FM_PI * 2000.0f / EN_SR), k = 1.41421f;
+    tm_h1 = 1.0f / (1.0f + g * (g + k));
+    tm_h2 = g * tm_h1;
+    tm_h3 = g * tm_h2;
+}
 static void pad_bus(uint32_t n)
 {
     const float fc = par[P_PCUT] ? fm_clampf(700.0f * fm_exp2f(bright * 0.03f + 0.6f * arcm + (float)par[P_PCUT] * 0.04f),
@@ -1701,6 +1857,21 @@ static void pad_bus(uint32_t n)
     float pa = 0.0f, pmix = phaser * 0.5f, cmix = chorus * 0.75f, wow = 0.0f;
     uint32_t j;
     const int pcut = pad_cut_g != 1.0f || pad_cut_t != 1.0f;
+    float tk = tm_k, tk_d = 0.0f, tm_sb = 0.0f, tm_st = 0.0f;
+    const int tame = !HL_V22 && guard < 1;      /* (the guard's first step sets it aside: v2.3) */
+    if (tame) {   /* the band's share, from the chunk before: the next amount, reached across this chunk */
+        const float share = tm_eb / (tm_et + 1e-12f);
+        float kt = 0.0f;
+        if (share > 1e-4f && tm_avg > 0.0f) {
+            const float over = fm_maxf(3.0103f * fm_log2f(tm_eb / tm_avg) - TAME_OVER,    /* (dB of power) */
+                                       3.0103f * fm_log2f(share * (1.0f / TAME_CEIL)));
+            if (over > 0.0f)
+                kt = 1.0f - fm_db2lin(-fm_minf(over, 6.0f));   /* held at the line */
+        }
+        tm_avg += (tm_eb - tm_avg) * fm_minf((float)n / (30.0f * EN_SR), 1.0f);
+        tk_d = (kt - tm_k) / (float)(n ? n : 1u);
+        tm_k = kt;
+    }
     if (par[P_CUTS] > 0 && par[P_CUTSTYLE] == 0)     /* After Dark's wow: the chorus's delay swayed, up to 1.2 ms */
         wow = 1.2f * (float)par[P_CUTS] * 0.01f * (EN_SR / 1000.0f) * sine(cut_wow);
     if (phaser > 0.0f) {                         /* the sweep, once a chunk (a chunk is at most 5.8 ms) */
@@ -1764,6 +1935,26 @@ static void pad_bus(uint32_t n)
             l *= pad_cut_g;
             r *= pad_cut_g;
         }
+        if (tame) {                              /* the resonances tamed: the band out, by tm_k (gliding) */
+            float x[2] = {l, r};
+            float m = l + r, d = m;
+            for (s = 0; s < 2; s++) {            /* the measure: two high-passes in a row, on the sum */
+                float *z = tm_d[s], v3 = d - z[1], v1 = tm_h1 * z[0] + tm_h2 * v3, v2 = z[1] + tm_h2 * z[0] + tm_h3 * v3;
+                z[0] = 2.0f * v1 - z[0];
+                z[1] = 2.0f * v2 - z[1];
+                d = d - 1.41421f * v1 - v2;
+            }
+            tm_sb += d * d;
+            tm_st += m * m;
+            for (s = 0; s < 2; s++) {
+                float *z = tm_z[s], v3 = x[s] - z[1], v1 = tm_a1 * z[0] + tm_a2 * v3, v2 = z[1] + tm_a2 * z[0] + tm_a3 * v3;
+                z[0] = 2.0f * v1 - z[0];
+                z[1] = 2.0f * v2 - z[1];
+                x[s] -= tk * v1;
+            }
+            tk += tk_d;
+            l = x[0], r = x[1];
+        }
         mixl[j] += l * 0.8f;
         mixr[j] += r * 0.8f;
         rsend[j] += (l + r) * 0.6f;
@@ -1771,6 +1962,20 @@ static void pad_bus(uint32_t n)
     }
     if (pcut && pad_cut_t == 1.0f && pad_cut_g > 0.999f)
         pad_cut_g = 1.0f;
+    if (tame) {
+        const float mb = tm_sb / (float)(n ? n : 1u), mt = tm_st / (float)(n ? n : 1u);
+        const float ka = fm_minf((float)n / (0.005f * EN_SR), 1.0f), kr = fm_minf((float)n / (0.06f * EN_SR), 1.0f);
+        tm_eb += (mb - tm_eb) * (mb > tm_eb ? ka : kr);
+        tm_et += (mt - tm_et) * (mt > tm_et ? ka : kr);
+        tm_z[0][0] = fm_flush(tm_z[0][0]), tm_z[0][1] = fm_flush(tm_z[0][1]);
+        tm_z[1][0] = fm_flush(tm_z[1][0]), tm_z[1][1] = fm_flush(tm_z[1][1]);
+        tm_d[0][0] = fm_flush(tm_d[0][0]), tm_d[0][1] = fm_flush(tm_d[0][1]);
+        tm_d[1][0] = fm_flush(tm_d[1][0]), tm_d[1][1] = fm_flush(tm_d[1][1]);
+        tm_eb = fm_flush(tm_eb), tm_et = fm_flush(tm_et);
+        if (tm_avg <= 0.0f && tm_eb > 1e-12f)
+            tm_avg = tm_eb;                      /* the first sound: its own average */
+        tm_avg = fm_flush(tm_avg);
+    }
     if (HL_AIR && guard < 1 && par[P_AIR] > 0) {              /* Air: breath noise, 3..9 kHz, as loud as the voices sing */
         static uint32_t an = 0x1234567u;
         static float ah[2], az[2];
@@ -2022,6 +2227,75 @@ static void render_bells(uint32_t n)
             j = (uint32_t)v->wait;
             v->wait = 0;
         }
+        if (v->voice != EN_BV_BELLS) {           /* (v2.3) a piano's strings and hammer */
+            /* each partial's level drawn as a line across the chunk (its two stages worked out at the chunk's ends: at
+             * most 5.8 ms, against a fast stage of 0.1 s and more), a partial faded out skipped, the hammer only while
+             * it sounds; the guard (its 2nd step on) keeps two partials and no second string */
+            pn_t *q = &pn[i];
+            const float gp = g * PN_GAIN * (v->voice == EN_BV_FELT ? 0.92f : 1.0f);
+            const uint32_t nn = n - j;
+            const int maxk = guard >= 2 ? 2 : PN_N, two = guard < 2;
+            float e[PN_N], de[PN_N], ph[PN_N], inc[PN_N], e2 = q->af[0] + q->as[0], de2, e0;
+            int ka[PN_N], na = 0, k, ham = q->hn > 1e-5f;
+            for (k = 0; k < PN_N; k++) {
+                const float es = q->af[k] + q->as[k];
+                q->af[k] *= fm_exp2f((float)nn * q->df[k]);
+                q->as[k] *= fm_exp2f((float)nn * q->ds[k]);
+                if (k >= maxk || (k && es < 2e-5f))
+                    continue;                    /* (faded out, or the guard's: its phase need not move) */
+                e[na] = es;
+                de[na] = (q->af[k] + q->as[k] - es) / (float)nn;
+                ph[na] = q->ph[k];
+                inc[na] = q->inc[k];
+                ka[na++] = k;
+            }
+            e0 = q->af[0] + q->as[0];
+            de2 = (e0 - e2) / (float)nn;
+            if (!ham)
+                q->hn = 0.0f;
+            for (; j < n; j++) {
+                float x = 0.0f, h = 0.0f;
+                int a;
+                for (a = 0; a < na; a++) {
+                    x += sine(ph[a]) * e[a];
+                    ph[a] += inc[a];
+                    if (ph[a] >= 1.0f)
+                        ph[a] -= 1.0f;
+                    e[a] += de[a];
+                }
+                if (two) {
+                    x += 0.35f * sine(q->ph2) * e2;
+                    q->ph2 += q->inc2;
+                    if (q->ph2 >= 1.0f)
+                        q->ph2 -= 1.0f;
+                }
+                e2 += de2;
+                if (ham) {
+                    noise = noise * 1664525u + 1013904223u;
+                    q->hz += q->hk * ((float)(int32_t)noise * (1.0f / 2147483648.0f) - q->hz);
+                    h = q->hz * q->hn;
+                    q->hn *= q->hd;
+                }
+                x = (x * att + h) * gp;
+                mixl[j] += x * v->gl;
+                mixr[j] += x * v->gr;
+                rsend[j] += x * rs;
+                esend[j] += x * 0.85f;
+                att += (1.0f - att) * q->ar;
+            }
+            for (k = 0; k < na; k++)
+                q->ph[ka[k]] = ph[k];
+            v->att = att;
+            v->amp = e0 + q->hn;                 /* (the meters, and the quietest voice taken first) */
+            q->hz = fm_flush(q->hz);
+            for (k = 0; k < PN_N; k++)
+                q->af[k] = fm_flush(q->af[k]), q->as[k] = fm_flush(q->as[k]);
+            if (e0 + q->as[1] + q->as[2] < 0.0006f && q->hn < 0.0006f) {   /* -64 dB: the voice is free again */
+                v->on = 0;
+                midi(0x81, v->note, 0);
+            }
+            continue;
+        }
         for (; j < n; j++) {
             float m = sine(mph) * idx, x;
             float p = cph + m + 4.0f;            /* + 4 turns: positive for the table */
@@ -2090,6 +2364,11 @@ static void render_hat(drum_t *v, uint32_t n, float g, float pl, float pr)
     v->on = amp > 0.0005f;
 }
 
+/* v2.3, the drums a little deeper (the player: "more body below, the highs kept"): the kick's fundamental 2.6 dB up
+ * against its second harmonic (which keeps carrying it on small speakers), the snare's body (its 190 Hz tone) 4.6 dB
+ * up under the same noise, room and plate. HL_V22: as before */
+#define KICK_BODY (HL_V22 ? 1.0f : 1.35f)
+#define SNARE_BODY (HL_V22 ? 0.5f : 0.85f)
 static void render_snare(drum_t *v, uint32_t n, float g, float pl, float pr)
 {
     uint32_t j;
@@ -2108,7 +2387,7 @@ static void render_snare(drum_t *v, uint32_t n, float g, float pl, float pr)
         hp = in - x2 - 0.9f * x1;                /* noise through a wide, middle band */
         x1 += sn_f * hp;
         x2 += sn_f * x1;
-        x = (1.6f * x1 + 0.5f * sine(ph) * amp) * amp * att * g;   /* the tone dies faster than the noise */
+        x = (1.6f * x1 + SNARE_BODY * sine(ph) * amp) * amp * att * g;   /* the tone dies faster than the noise */
         ph += sn_t;
         if (ph >= 1.0f)
             ph -= 1.0f;
@@ -2185,15 +2464,18 @@ static void render_room(uint32_t n)
 
 static void drums_repeat(uint32_t n);
 static int drums_rep_on(void);
+static void deq_bus(uint32_t n);
+static uint8_t deq_on;
 static void render_drums(uint32_t n)
 {
     uint32_t j;
     const float g = pulse_vol * 1.1f;
     drum_t *v;
     const int crush = par[P_CRUSH] > 0 && (drum[0].on || drum[1].on || drum[2].on),
-              drep = drums_rep_on();               /* the drums-alone repeat (a key's) */
+              drep = drums_rep_on(),               /* the drums-alone repeat (a key's) */
+              dq = deq_on;                         /* (v2.3) the drum EQ */
     dbl = mixl, dbr = mixr;
-    if (crush || drep) {
+    if (crush || drep || dq) {
         for (j = 0; j < n; j++)
             padl[j] = padr[j] = 0.0f;
         dbl = padl, dbr = padr;
@@ -2202,7 +2484,8 @@ static void render_drums(uint32_t n)
     if (v->on) {
         float ph = v->ph, inc = v->inc, amp = v->amp, att = v->att;
         for (j = 0; j < n; j++) {
-            float x = (sine(ph) + 0.4f * sine(ph * 2.0f)) * amp * att * g * 1.25f;   /* the second harmonic carries it on small speakers */
+            float x = (KICK_BODY * sine(ph) + 0.4f * sine(ph * 2.0f)) * amp * att * g * 1.25f;   /* the second harmonic carries it on small
+                                                  * speakers */
             dbl[j] += x;
             dbr[j] += x;
             rsend[j] += x * 0.1f;
@@ -2226,6 +2509,8 @@ static void render_drums(uint32_t n)
         render_hat(&drum[2], n, g * 0.14f, 1.0f, 0.7f);   /* open: a little left */
     if (drep)
         drums_repeat(n);                         /* the drums' bus recorded, or replaced by its loop */
+    if (dq)
+        deq_bus(n);                              /* the drum EQ, before Crush */
     if (crush) {                                 /* Crush: 16 bits down to 4, then the rate held down to an 8th */
         static float hl, hr;
         static int hc;
@@ -2240,7 +2525,7 @@ static void render_drums(uint32_t n)
             mixl[j] += hl;
             mixr[j] += hr;
         }
-    } else if (drep) {
+    } else if (drep || dq) {
         for (j = 0; j < n; j++) {
             mixl[j] += padl[j];
             mixr[j] += padr[j];
@@ -2354,13 +2639,24 @@ void en_master_state(float *hp, float *lp, float *q)
 typedef struct {
     float b0, b1, b2, a1, a2;
 } bqc_t;
-static struct {
+typedef struct {
     float g, f, gt, ft;                          /* dB and Hz, now and the targets */
     uint8_t on;
     bqc_t c;
     float z[2][2];                               /* transposed direct form II, a side */
-} eq[EQ_N] = {{0, 80, 0, 80, 0, {1, 0, 0, 0, 0}, {{0}}}, {0, 350, 0, 350, 0, {1, 0, 0, 0, 0}, {{0}}},
-              {0, 3000, 0, 3000, 0, {1, 0, 0, 0, 0}, {{0}}}, {0, 10000, 0, 10000, 0, {1, 0, 0, 0, 0}, {{0}}}};
+} eqb_t;
+static eqb_t eq[EQ_N] = {{0, 80, 0, 80, 0, {1, 0, 0, 0, 0}, {{0}}}, {0, 350, 0, 350, 0, {1, 0, 0, 0, 0}, {{0}}},
+                         {0, 3000, 0, 3000, 0, {1, 0, 0, 0, 0}, {{0}}}, {0, 10000, 0, 10000, 0, {1, 0, 0, 0, 0}, {{0}}}};
+/* v2.3, the drum EQ: the same four bands (a low shelf, two peaks of Q 0.9, a high shelf) on the drums' bus, by piece:
+ * 63 Hz the kick's thump, 250 Hz the snare's body, 3.5 kHz the attack, 10 kHz the hats and the air. Flat, the drums
+ * never go through it */
+static eqb_t deq[EQ_N] = {{0, 63, 0, 63, 0, {1, 0, 0, 0, 0}, {{0}}}, {0, 250, 0, 250, 0, {1, 0, 0, 0, 0}, {{0}}},
+                          {0, 3500, 0, 3500, 0, {1, 0, 0, 0, 0}, {{0}}}, {0, 10000, 0, 10000, 0, {1, 0, 0, 0, 0}, {{0}}}};
+static uint8_t deq_on;
+static float deq_mk = 1.0f;
+volatile uint8_t en_deq_scope;
+volatile float en_deq_band[EQ_N];
+static float deqs_lp[3], deqs_acc[EQ_N];
 static uint8_t eq_on;                            /* any band not flat (or still gliding) */
 static float eq_mk = 1.0f;                       /* the level's compensation */
 volatile uint8_t en_eq_scope;                    /* the EQ page is up: measure the output by band */
@@ -2401,23 +2697,32 @@ static float bq_pow(const bqc_t *c, float ph)   /* |H|^2 where ph = sin^2(w/2) (
                 d = sa * sa - 4.0f * ph * (c->a1 + 4.0f * c->a2 + c->a1 * c->a2) + 16.0f * ph * ph * c->a2;
     return fm_maxf(n, 1e-20f) / fm_maxf(d, 1e-20f);
 }
-float en_eq_resp(float hz)                       /* the EQ's response now at hz, dB (for the screen) */
+static float bands_resp(const eqb_t *e, float hz)
 {
     const float sh = fm_sinf(FM_PI * hz * (1.0f / EN_SR)), ph = sh * sh;
     float p = 1.0f;
     int b;
     for (b = 0; b < EQ_N; b++)
-        if (eq[b].on)
-            p *= bq_pow(&eq[b].c, ph);
+        if (e[b].on)
+            p *= bq_pow(&e[b].c, ph);
     return 10.0f * fm_log2f(fm_maxf(p, 1e-12f)) * 0.30103f;
 }
+float en_eq_resp(float hz) { return bands_resp(eq, hz); }    /* the EQ's response now at hz, dB (for the screen) */
+float en_deq_resp(float hz) { return bands_resp(deq, hz); }
 void en_eq_state(int band, float *db, float *hz)
 {
     *db = eq[band & 3].g;
     *hz = eq[band & 3].f;
 }
+void en_deq_state(int band, float *db, float *hz)
+{
+    *db = deq[band & 3].g;
+    *hz = deq[band & 3].f;
+}
 
-static void eq_chunk(uint32_t n)                 /* once a chunk: the glides, the coefficients, the compensation */
+static void bands_chunk(eqb_t *eq, uint8_t *on, float *mk, uint32_t n, int top)   /* once a chunk: the glides,
+                                                  * the coefficients, the compensation (v2.2's; top: and never less than
+                                                  * half the highest boost, the output's own; -1: none) */
 {
     /* the compensation's ears: nine points, 55 Hz .. 14 kHz, weighted toward the middle as loudness is heard (their
      * sin^2(w/2) at 44.1 kHz) */
@@ -2444,7 +2749,7 @@ static void eq_chunk(uint32_t n)                 /* once a chunk: the glides, th
         }
         any |= eq[b].on;
     }
-    if (moved) {
+    if (moved && top >= 0) {
         float p = 0.0f, w = 0.0f, avg;
         int i;
         for (i = 0; i < 9; i++) {
@@ -2456,20 +2761,26 @@ static void eq_chunk(uint32_t n)                 /* once a chunk: the glides, th
             w += WT[i];
         }
         avg = 10.0f * fm_log2f(p / w) * 0.30103f;
-        {   /* and never less than half the highest boost: a boost where the energy sits (the bass) still meets the
-             * limiter otherwise */
-            float top = 0.0f;
+        if (top) {   /* and never less than half the highest boost: a boost where the energy sits (the bass) still meets
+                      * the limiter otherwise (the drums' bus, a part of the mix, keeps the average alone) */
+            float hi = 0.0f;
             for (b = 0; b < EQ_N; b++)
-                top = fm_maxf(top, eq[b].g);
-            avg = fm_maxf(avg, 0.5f * top);
+                hi = fm_maxf(hi, eq[b].g);
+            avg = fm_maxf(avg, 0.5f * hi);
         }
-        eq_mk = avg > 0.0f ? fm_db2lin(-avg) : 1.0f;
+        *mk = avg > 0.0f ? fm_db2lin(-avg) : 1.0f;
     }
-    eq_on = (uint8_t)any;
+    *on = (uint8_t)any;
     if (!any)
-        eq_mk = 1.0f;
+        *mk = 1.0f;
 }
-static inline void eq_sample(float *l, float *r)
+static void eq_chunk(uint32_t n)
+{
+    bands_chunk(eq, &eq_on, &eq_mk, n, 1);
+    bands_chunk(deq, &deq_on, &deq_mk, n, -1);   /* (the drums' bus: no compensation, a boost heard as one;
+                                                  * the limiter stays clear at every extreme, tests/host/deq_test.sh) */
+}
+static inline void bands_sample(eqb_t *eq, float mk, float *l, float *r)
 {
     float x[2] = {*l, *r};
     int b, s;
@@ -2484,15 +2795,69 @@ static inline void eq_sample(float *l, float *r)
             x[s] = y;
         }
     }
-    *l = x[0] * eq_mk;
-    *r = x[1] * eq_mk;
+    *l = x[0] * mk;
+    *r = x[1] * mk;
 }
-static void eq_flush(void)
+static inline void eq_sample(float *l, float *r) { bands_sample(eq, eq_mk, l, r); }
+static void bands_flush(eqb_t *eq)
 {
     int b, s;
     for (b = 0; b < EQ_N; b++)
         for (s = 0; s < 2; s++)
             eq[b].z[s][0] = fm_flush(eq[b].z[s][0]), eq[b].z[s][1] = fm_flush(eq[b].z[s][1]);
+}
+static void eq_flush(void) { bands_flush(eq); }
+static void deq_bus(uint32_t n)                  /* the drum EQ on the drums' bus (padl, padr); its analyser */
+{
+    static const float K[3] = {0.0281f, 0.1327f, 0.5098f};   /* as the EQ page's: ~200 Hz, ~1 kHz, ~5 kHz */
+    uint32_t j;
+    int b;
+    /* (in mid and side: the kick and the snare sit in the middle, only the hats lean, so the side gets the high shelf
+     * alone: five biquads a sample instead of eight, from the FM-1's own load) */
+    for (j = 0; j < n; j++) {
+        float m = 0.5f * (padl[j] + padr[j]), sd = 0.5f * (padl[j] - padr[j]);
+        int b;
+        for (b = 0; b < EQ_N; b++) {
+            const bqc_t *c = &deq[b].c;
+            float *z = deq[b].z[0], y;
+            if (!deq[b].on)
+                continue;
+            y = c->b0 * m + z[0];
+            z[0] = c->b1 * m - c->a1 * y + z[1];
+            z[1] = c->b2 * m - c->a2 * y;
+            m = y;
+        }
+        if (deq[3].on) {
+            const bqc_t *c = &deq[3].c;
+            float *z = deq[3].z[1], y = c->b0 * sd + z[0];
+            z[0] = c->b1 * sd - c->a1 * y + z[1];
+            z[1] = c->b2 * sd - c->a2 * y;
+            sd = y;
+        }
+        padl[j] = m + sd;
+        padr[j] = m - sd;
+    }
+    bands_flush(deq);
+    if (!en_deq_scope)
+        return;
+    for (j = 0; j < n; j++) {
+        float x = 0.5f * (padl[j] + padr[j]) * 0.36f, lo, prev = 0.0f;
+        for (b = 0; b < 3; b++) {
+            deqs_lp[b] += K[b] * (x - deqs_lp[b]);
+            lo = deqs_lp[b] - prev;
+            deqs_acc[b] += lo * lo;
+            prev = deqs_lp[b];
+        }
+        lo = x - deqs_lp[2];
+        deqs_acc[3] += lo * lo;
+    }
+    for (b = 0; b < EQ_N; b++) {
+        float v = fm_sqrtf(deqs_acc[b] / (float)(n ? n : 1)) * 3.0f;
+        en_deq_band[b] = en_deq_band[b] * 0.8f + fm_minf(v, 1.5f) * 0.2f;
+        deqs_acc[b] = 0.0f;
+    }
+    for (b = 0; b < 3; b++)
+        deqs_lp[b] = fm_flush(deqs_lp[b]);
 }
 static void eq_scope(const int32_t *out, uint32_t n)   /* the EQ page's analyser: three one-pole crossovers, mono */
 {
@@ -2517,6 +2882,13 @@ static void eq_scope(const int32_t *out, uint32_t n)   /* the EQ page's analyser
     }
     for (b = 0; b < 3; b++)
         eqs_lp[b] = fm_flush(eqs_lp[b]);
+}
+static void deq_target(int b, int which, int v)  /* (apply) the drum EQ's: a band's gain in half dB, or its Hz */
+{
+    if (which == 0)
+        deq[b & 3].gt = (float)v * 0.5f;
+    else
+        deq[b & 3].ft = (float)v;
 }
 static void eq_target(int b, int which, int v)   /* (drain) a band's gain in half dB, or its frequency in Hz */
 {
@@ -2543,19 +2915,23 @@ static inline float svf_lp(const svfc_t *c, float *z, float x)
     return v2;
 }
 
-/* LIVE's buffers: the repeat's 1/16 and 1/32 (and the era's cuts) play from the cut buffer, the 1/4 and 1/8 and the
- * tape stop from the echo's tape, borrowed. Both hold the output before the master, stereo, at half the rate
- * (pairs averaged; read back with a line between frames). */
+/* LIVE's buffers: the repeat's 1/16 and 1/32 (and the era's cuts) play from the cut buffer, the 1/4 and 1/8 and Slow
+ * from the echo's tape, borrowed. All hold the output before the master, stereo, at half the rate (pairs averaged; read
+ * back with a line between frames). v2.3: the tape is cut in two, so Slow plays over the repeats: the repeats' part
+ * (0.95 s: a 1/4 down to 63 bpm, every piece's own tempo) and Slow's (0.45 s) */
 #define CUT_N 6144                               /* frames: 0.28 s (a 1/16 down to 54 bpm) */
 static int16_t cut_buf[2 * CUT_N];
 #define TAPE_FR (TAPE_N / 2)                     /* the tape as LIVE's: 31 000 frames, 1.4 s */
+#define REP_FR 21000                             /* the repeats' part of it */
+#define SLOW_FR (TAPE_FR - REP_FR)               /* Slow's: 10 000 frames */
 typedef struct {
     int16_t *b;
     int n, w;                                    /* its frames, the frame written next */
     float al, ar;
     uint8_t odd;
 } rbuf_t;
-static rbuf_t rb_cut = {cut_buf, CUT_N, 0, 0.0f, 0.0f, 0}, rb_tape = {tape, TAPE_FR, 0, 0.0f, 0.0f, 0};
+static rbuf_t rb_cut = {cut_buf, CUT_N, 0, 0.0f, 0.0f, 0}, rb_tape = {tape, REP_FR, 0, 0.0f, 0.0f, 0},
+              rb_slow = {tape + 2 * REP_FR, SLOW_FR, 0, 0.0f, 0.0f, 0};
 static inline void rb_write(rbuf_t *r, float l, float x)
 {
     if (!r->odd) {
@@ -2599,24 +2975,36 @@ static struct {
     float len, pos, mix, gain;                   /* the slice's frames, where in it, live (0) .. repeat (1); Decay's */
     int start, left;                             /* its first frame; frames still to record */
 } rep;
-/* the key held (v2.1): it plays what P_REPEAT and P_TSTOP play from a knob, with its variants */
+/* the key held (v2.1): it plays what P_REPEAT plays from a knob, with its variants. v2.3: Slow is held apart (its two
+ * keys), so it plays over whatever else is held */
 volatile int8_t en_live_act = EN_LK_NONE;
+volatile uint8_t en_slow, en_rep_st;
+volatile float en_rep_ph, en_rep_speed = 1.0f, en_gate_g = 1.0f;
 static int8_t lk = EN_LK_NONE;
+static uint8_t slow_key;                         /* 0 none, 1 Slow, 2 Slow fast (the keys) */
 static uint8_t gate_on, gate_shut;              /* the rhythmic gate (a key's): the output cut on every other 32nd */
 static float gate_g = 1.0f;
-/* the tape stop (v2.1): it slows on its curve (0.25 s; 0.08 s fast) down to a twentieth of the speed, never to a dead
- * stop; let go, it spins up (40 ms) and crossfades back to the live sound (20 ms). When the reading would run out of
- * tape it jumps back near the writing through a 3 ms dip: never a silence that stays */
+/* Slow (v2.1's tape stop; v2.3: the last of LIVE's stages, over the repeats and the keys): the tape slows on its curve
+ * (0.25 s; 0.08 s fast) down to a twentieth of the speed. Let go, it spins up (40 ms) while it crossfades back to the
+ * live sound (60 ms), so what was left behind on the tape is never heard again at speed.
+ *   Slow in full (the keys; the knob at 95 or more): never a jump. When the reading falls Slow's whole tape behind, the
+ *   writing stops and the reading plays on through what the tape holds, ever slower; if it ever reached the end, it
+ *   would fall silent there, as a stopped record.
+ *   Slow in part (the knob below 95): a slower tape that keeps playing, so when it falls the whole tape behind, it is
+ *   spliced to the newest sound through a 40 ms crossfade of two readings */
+#define SPLICE 1764                              /* 40 ms */
 static struct {
-    uint8_t on, fast, held;                      /* fast: the quick stop (a key's); held: Stop now, knob or key */
-    int16_t dip;                                 /* samples left of a re-catch's dip (128: out, jump, in) */
-    float rd, spd, mix;                          /* the read frame, the speed (1 .. 0.05), live (0) .. tape (1) */
+    uint8_t on, fast, held, full, frozen;
+    int16_t xf;                                  /* samples left of a splice (two readings crossfading) */
+    float rd, rd2, spd, mix, g, pl, pr;          /* the reading (and the splice's new one), the speed, live (0) ..
+                                                  * tape (1), the reading's own gain (the end of a frozen tape);
+                                                  * the last sample read */
 } tstop;
 
 static int rep_fits(int size, int *len)          /* the slice for a size, in frames, if its buffer holds it */
 {
     float f = REP_STEPS[size] * step_len * 0.5f;
-    int cap = (size <= 2 ? TAPE_FR : CUT_N) - 64;     /* (the triplet, 5: the cut buffer) */
+    int cap = (size <= 2 ? REP_FR : CUT_N) - 64;     /* (the triplet, 5: the cut buffer) */
     *len = (int)f;
     return f >= 8.0f && f < (float)cap;
 }
@@ -2625,7 +3013,7 @@ static void live_grid(int at)                    /* a sixteenth (at 0) or a 32nd
 {
     gate_shut = gate_on ? (uint8_t)(at != 0) : 0u;   /* the gate: open on the sixteenths, shut on the 32nds between */
     int step = (int)((sixteenth + 15u) & 15u), len, size = rep.size;   /* the step just begun */
-    if (rep.st != REP_ARMED || tstop.on)
+    if (rep.st != REP_ARMED)
         return;
     if (size == 4 ? 0 : at != 0)                 /* a 1/32 on any 32nd; the others on a sixteenth ... */
         return;
@@ -2648,21 +3036,27 @@ static void live_grid(int at)                    /* a sixteenth (at 0) or a 32nd
     rep.pos = 0.0f;
     rep.st = REP_REC;
     rep.gain = 1.0f;
+#ifdef EN_HOST
+    en_host.rep_starts++;
+#endif
     en_rep_n = (uint8_t)(size == 5 ? 12 : 4 << (size - 1));   /* slices a bar: 4, 8, 16, 32; the triplet 12 */
 }
 
 static const uint8_t LK_SIZE[EN_LK_N] = {1, 2, 3, 4, 5, 0, 0, 2, 2, 3, 3, 0};
-static void live_key(int act)                    /* a key held, or let go (EN_LK_NONE) */
+static void live_key(int act, int slow)          /* the key held (or EN_LK_NONE), and Slow's (0, 1, 2 fast) */
 {
+    if (act == EN_LK_STOP || act == EN_LK_STOPF) /* (v2.1's way: Slow as the key held, alone) */
+        slow = act == EN_LK_STOPF ? 2 : 1, act = EN_LK_NONE;
     lk = (int8_t)(act >= 0 && act < EN_LK_N ? act : EN_LK_NONE);
+    slow_key = (uint8_t)(slow >= 0 && slow <= 2 ? slow : 0);
     en_live_act = lk;
+    en_slow = slow_key;
     gate_on = lk == EN_LK_GATE;
 }
 static void live_chunk(uint32_t n)               /* once a chunk: who has the tape, the states */
 {
-    const int want = lk >= 0 ? LK_SIZE[lk] : par[P_REPEAT],
-              stop = lk == EN_LK_STOP || lk == EN_LK_STOPF ? 100 : par[P_TSTOP];
-    tstop.fast = lk == EN_LK_STOPF;
+    const int want = lk >= 0 ? LK_SIZE[lk] : par[P_REPEAT], stop = slow_key ? 100 : par[P_TSTOP];
+    tstop.fast = slow_key == 2;
     tstop.held = stop > 0;
     const int need_tape = stop > 0 || want == 1 || want == 2;
     if (need_tape || tape_hold) {
@@ -2696,15 +3090,15 @@ static void live_chunk(uint32_t n)               /* once a chunk: who has the ta
         if (echo_g >= 1.0f)
             echo_g = 1.0f;
     }
-    /* the repeat */
-    if (rep.st == REP_IDLE && want > 0 && !stop) {
+    /* the repeat (v2.3: Slow no longer lets it go) */
+    if (rep.st == REP_IDLE && want > 0) {
         rep.st = REP_ARMED;
         rep.size = (uint8_t)want;
         rep.rev = lk == EN_LK_REV;
         rep.bits = lk == EN_LK_CRUSH ? 6 : 0;
         rep.drums = lk == EN_LK_DRUMS;
         rep.pitch = 1.0f;
-    } else if (rep.st != REP_IDLE && (want != rep.size || stop || rep.rev != (lk == EN_LK_REV) ||
+    } else if (rep.st != REP_IDLE && (want != rep.size || rep.rev != (lk == EN_LK_REV) ||
                                       rep.drums != (lk == EN_LK_DRUMS) || (rep.bits != 0) != (lk == EN_LK_CRUSH))) {
         if (rep.st == REP_LOOP || rep.st == REP_REC)
             rep.st = REP_LOOP, rep.size = 0;     /* let go: it fades back to live, then idles */
@@ -2715,14 +3109,23 @@ static void live_chunk(uint32_t n)               /* once a chunk: who has the ta
         rep.st = REP_IDLE;
         en_rep_n = 0;
     }
-    /* the tape stop: its speed glides (0.25 s) to 1 - Stop */
+    /* Slow: its speed glides (0.25 s) to 1 - Stop */
     if (stop > 0 && tape_hold && !tstop.on) {
+        int i;
         tstop.on = 1;
-        tstop.dip = 0;
-        tstop.rd = (float)(rb_tape.w >= 4 ? rb_tape.w - 4 : rb_tape.w - 4 + rb_tape.n);
+        tstop.frozen = 0;
+        tstop.xf = 0;
+        rb_slow.w = 0;
+        rb_slow.odd = 0;
+        for (i = 2 * (SLOW_FR - 16); i < 2 * SLOW_FR; i++)
+            rb_slow.b[i] = 0;                    /* the frames just behind the writing: never an old sound */
+        tstop.rd = (float)(SLOW_FR - 4);
         tstop.spd = 1.0f;
         tstop.mix = 0.0f;
+        tstop.g = 1.0f;
+        tstop.pl = tstop.pr = 0.0f;
     }
+    tstop.full = stop >= 95;
     if (tstop.on) {
         float tgt = stop > 0 ? 0.05f + 0.95f * (1.0f - (float)stop * 0.01f) : 1.0f,
               tau = stop > 0 ? (tstop.fast ? 0.08f : 0.25f) : 0.04f;
@@ -2730,43 +3133,76 @@ static void live_chunk(uint32_t n)               /* once a chunk: who has the ta
         if (stop == 0 && tstop.mix <= 0.0f)
             tstop.on = 0, tstop.spd = 1.0f;
     }
-    en_tape_speed = tstop.on ? tstop.spd : 1.0f;
+    en_tape_speed = tstop.on ? tstop.spd + (1.0f - tstop.spd) * (1.0f - tstop.mix) : 1.0f;   /* as heard */
     if (lk == EN_LK_PITCH && rep.st == REP_LOOP)    /* the pitch key: the repeat glides down an octave (0.6 s) */
         rep.pitch += (0.5f - rep.pitch) * fm_minf((float)n * (1.0f / (0.6f * EN_SR)), 1.0f);
+    en_rep_ph = rep.st == REP_LOOP && rep.len > 0.0f ? rep.pos / rep.len : 0.0f;
+    en_rep_st = rep.st;
+    en_rep_speed = rep.st == REP_LOOP ? (rep.rev ? -rep.pitch : rep.pitch) : 1.0f;
+    en_gate_g = gate_g;
 }
 
 #define XF (1.0f / (0.003f * EN_SR))             /* a crossfade's step: 3 ms */
-static inline void live_sample(float *l, float *r)   /* one sample of LIVE: the tape stop, the repeat */
+static inline void slow_sample(float *l, float *r)   /* Slow, the last of LIVE */
 {
     const float il = *l, ir = *r;
-    if (tstop.on) {
-        float tl, tr, lag, g = 1.0f;
-        rb_write(&rb_tape, il, ir);
-        lag = (float)rb_tape.w - tstop.rd;
-        if (lag < 0.0f)
-            lag += (float)rb_tape.n;
-        if (!tstop.dip && lag > (float)(rb_tape.n - 512))
-            tstop.dip = 128;                     /* about to run out of tape: a re-catch */
-        if (tstop.dip) {                         /* out in 64 samples, the jump, in again */
-            if (tstop.dip == 64)
-                tstop.rd = (float)(rb_tape.w >= 8 ? rb_tape.w - 8 : rb_tape.w - 8 + rb_tape.n);
-            g = (float)(tstop.dip > 64 ? tstop.dip - 64 : 64 - tstop.dip) * (1.0f / 64.0f);
-            tstop.dip--;
+    float tl, tr, lag;
+    if (!tstop.frozen)
+        rb_write(&rb_slow, il, ir);
+    lag = (float)rb_slow.w - tstop.rd;
+    if (lag < 0.0f)
+        lag += (float)rb_slow.n;
+    if (tstop.frozen) {
+        if (!tstop.full && !tstop.xf) {          /* eased out of a full Slow: writing again, spliced to the newest */
+            tstop.frozen = 0;
+            tstop.rd2 = (float)(rb_slow.w >= 8 ? rb_slow.w - 8 : rb_slow.w - 8 + rb_slow.n);
+            tstop.xf = SPLICE;
+        } else if (lag < 16.0f) {
+            tstop.g = fm_maxf(tstop.g - XF * 0.1f, 0.0f);   /* the end of the tape: silent, as a stopped record */
         }
-        rb_read(&rb_tape, tstop.rd, &tl, &tr);
-        tl *= g;
-        tr *= g;
-        tstop.rd += 0.5f * tstop.spd;
-        if (tstop.rd >= (float)rb_tape.n)
-            tstop.rd -= (float)rb_tape.n;
-        if (tstop.held)                          /* in: 3 ms; out once spun up again: 20 ms */
-            tstop.mix = fm_minf(tstop.mix + XF, 1.0f);
-        else if (tstop.spd > 0.98f)
-            tstop.mix = fm_maxf(tstop.mix - XF * 0.15f, 0.0f);
-        *l = il + (tl - il) * tstop.mix;
-        *r = ir + (tr - ir) * tstop.mix;
-        return;
+    } else if (lag > (float)(rb_slow.n - 256) && !tstop.xf) {
+        if (tstop.full) {
+            tstop.frozen = 1;                    /* the writing stops: what the tape holds plays on */
+        } else {
+            tstop.rd2 = (float)(rb_slow.w >= 8 ? rb_slow.w - 8 : rb_slow.w - 8 + rb_slow.n);
+            tstop.xf = SPLICE;                   /* a slower tape that keeps playing: spliced, crossfaded */
+#ifdef EN_HOST
+            en_host.tstop_jumps++;
+#endif
+        }
     }
+    rb_read(&rb_slow, tstop.rd, &tl, &tr);
+    tstop.rd += 0.5f * tstop.spd;
+    if (tstop.rd >= (float)rb_slow.n)
+        tstop.rd -= (float)rb_slow.n;
+    if (tstop.xf) {                              /* the splice: equal power, the old reading out, the new in */
+        float nl, nr, a = (float)tstop.xf * (1.0f / (float)SPLICE), go = sine(0.25f * a), gn = sine(0.25f * (1.0f - a));
+        rb_read(&rb_slow, tstop.rd2, &nl, &nr);
+        tstop.rd2 += 0.5f * tstop.spd;
+        if (tstop.rd2 >= (float)rb_slow.n)
+            tstop.rd2 -= (float)rb_slow.n;
+        tl = tl * go + nl * gn;
+        tr = tr * go + nr * gn;
+        if (--tstop.xf == 0)
+            tstop.rd = tstop.rd2;
+    }
+    {   /* the half rate's image at the top (its frames alternating with the lines between them): two samples
+         * averaged, a zero at 22 kHz, -3 dB at 11 kHz (the tape is darker anyway) */
+        float al = tl, ar = tr;
+        tl = 0.5f * (tl + tstop.pl) * tstop.g;
+        tr = 0.5f * (tr + tstop.pr) * tstop.g;
+        tstop.pl = al, tstop.pr = ar;
+    }
+    if (tstop.held)                              /* in: 10 ms; let go: out in 60 ms, while it spins up */
+        tstop.mix = fm_minf(tstop.mix + XF * 0.3f, 1.0f);
+    else
+        tstop.mix = fm_maxf(tstop.mix - XF * 0.05f, 0.0f);
+    *l = il + (tl - il) * tstop.mix;
+    *r = ir + (tr - ir) * tstop.mix;
+}
+static inline void live_sample(float *l, float *r)   /* one sample of LIVE: the repeat, the gate, then Slow */
+{
+    const float il = *l, ir = *r;
     if (rep.st == REP_REC && !rep.drums) {       /* recording, heard live (the drums alone: on their bus) */
         rb_write(rep.rb, il, ir);
         if (!rep.rb->odd && --rep.left <= 0)
@@ -2798,6 +3234,8 @@ static inline void live_sample(float *l, float *r)   /* one sample of LIVE: the 
         *l *= gate_g;
         *r *= gate_g;
     }
+    if (tstop.on)
+        slow_sample(l, r);
 }
 
 
@@ -3068,9 +3506,14 @@ static uint32_t prof_acc[EN_NPROF];
         }                                                                                                              \
     } while (0)
 
+#define DUCK_STEP()                                                                                                    \
+    do {                                                                                                               \
+        dk_g = dk_t > dk_g ? fm_minf(dk_g + 1.0f / (0.03f * EN_SR), 1.0f) : fm_maxf(dk_g - 1.0f / (0.015f * EN_SR), 0.0f); \
+    } while (0)
 static void render_chunk(int32_t *out, uint32_t n, float gain)
 {
     uint32_t j, t0_ = en_ticks ? en_ticks() : 0u;
+    const int duck = dk_g != 1.0f || dk_t != 1.0f;
     const float rg = rev_send * rev_in_gain * (1.0f - 0.25f * arcm), eg = echo_send;
     int live, mst, cuts;
     for (j = 0; j < n; j++)
@@ -3094,6 +3537,11 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
             reverb((rsend[j] * rg + (el + er + xl + xr) * 0.35f * rev_send) * 0.8f, &wl, &wr);
             l = (mixl[j] + 0.75f * el + 0.3f * xl + 1.3f * wl) * 0.36f * gain * trim;
             r = (mixr[j] + 0.75f * er + 0.3f * xr + 1.3f * wr) * 0.36f * gain * trim;
+            if (duck) {
+                DUCK_STEP();
+                l *= dk_g;
+                r *= dk_g;
+            }
 #ifdef EN_HOST
             {
                 float al = fm_fabsf(l), ar = fm_fabsf(r);
@@ -3170,6 +3618,11 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
             eq_sample(&l, &r);
         l = l * gain * trim;
         r = r * gain * trim;
+        if (duck) {
+            DUCK_STEP();
+            l *= dk_g;
+            r *= dk_g;
+        }
 #ifdef EN_HOST
         {
             float al = fm_fabsf(l), ar = fm_fabsf(r);
@@ -3239,6 +3692,7 @@ static void control(uint32_t n)                 /* once a chunk: the slow things
         en_loop_glow[i] *= 0.985f;
     for (i = 0; i < EN_NDRUM; i++)
         en_drum_glow[i] *= 0.95f;
+    en_snare_glow *= 0.95f;
     {   /* the mixer's meters: each layer's loudest voice, as it will be heard (its level squared, as the mix) */
         float b = 0.0f, d = 0.0f;
         for (i = 0; i < NBELL; i++)
@@ -3254,6 +3708,8 @@ static void control(uint32_t n)                 /* once a chunk: the slow things
     }
 }
 
+volatile float en_out_level;
+static float out_pk;
 void en_render(int32_t *out, uint32_t n, uint32_t gain_q12)
 {
     const float gain = (float)gain_q12 * (1.0f / 4096.0f) * 2.0f;
@@ -3292,6 +3748,20 @@ void en_render(int32_t *out, uint32_t n, uint32_t gain_q12)
         render_chunk(out, k, gain);
         if (en_eq_scope)
             eq_scope(out, k);
+        {   /* the output's level (v2.3: the autosave waits for silence, not the pad's alone): a peak every 4th
+             * frame, held and falling 60 dB in 2 s */
+            uint32_t j;
+            int32_t m = 0;
+            for (j = 0; j < 2u * k; j += 8u) {
+                int32_t v = out[j] < 0 ? -out[j] : out[j], u = out[j + 1] < 0 ? -out[j + 1] : out[j + 1];
+                m = v > m ? v : m;
+                m = u > m ? u : m;
+            }
+            out_pk *= 1.0f - (float)k * (3.45f / EN_SR);
+            if ((float)m > out_pk)
+                out_pk = (float)m;
+            en_out_level = out_pk * (1.0f / 8388608.0f);
+        }
         drums_wait_step((int32_t)k);
         out += 2 * k;
         n -= k;
@@ -3317,10 +3787,10 @@ void en_render(int32_t *out, uint32_t n, uint32_t gain_q12)
             const float now = (float)tot / ((float)frames0 * (24000000.0f / EN_SR));   /* this block's: its real time */
             gl += (now - gl) * 0.0625f;
             since += frames0;
-            if ((gl > 0.88f || now > 0.95f) && guard < 4 && since >= BLK) {
+            if ((gl > GUARD_AVG || now > GUARD_ONE) && guard < 4 && since >= BLK) {
                 guard++;
                 since = 0;
-            } else if (gl < 0.75f && guard > 0 && since > (uint32_t)(2.0f * EN_SR)) {
+            } else if (gl < 0.70f && guard > 0 && since > (uint32_t)(2.0f * EN_SR)) {
                 guard--;
                 since = 0;
             }

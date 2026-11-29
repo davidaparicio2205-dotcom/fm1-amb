@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Charles Vestal
- * Copyright (C) 2026 David (davidaparicio2205-dotcom): storev4, storev5, storev6, fps, layer, eq */
+ * Copyright (C) 2026 David (davidaparicio2205-dotcom): storev4, storev5, storev6, fps, layer, eq; storev7 */
 /* AMB-1 in fm1-base's host simulator (host/plat_host.c, which includes app.c and so this): AMB-1's checks for
  * "expect", its command, a reboot and the screen reader's dump.
  *
@@ -28,6 +28,8 @@ int app_expect(const char *what, int *got)
         g = (int)vis.fps;
     else if (!strcmp(what, "liveact"))            /* the LIVE key playing (amb.h EN_LK_*), -1 none */
         g = en_live_act;
+    else if (!strcmp(what, "liveslow"))           /* v2.3: Slow's key held: 0 none, 1 Slow, 2 fast */
+        g = en_slow;
     else if (!strcmp(what, "liveheld"))           /* LIVE's keys held, as the UI keeps them */
         g = lv.n;
     else if (!strcmp(what, "era"))
@@ -117,12 +119,27 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
         plat_store_save(OBJ_PROJ, &o, sizeof o);
         return 1;
     }
-    if (!strcmp(cmd, "storev6")) {               /* storev6: the project as v2 and v2.1 left it (format 6: the same
-                                                  * layout, its last 16 bytes spare and zero) */
-        static project_t o;
-        o = proj;
-        o.format = 6u;
-        memset(o.eq_gain, 0, 16);
+    if (!strcmp(cmd, "storev6") || !strcmp(cmd, "storev7")) {   /* the project as v2 and v2.1 (format 6: its last 16
+                                                  * bytes spare and zero) or v2.2 (format 7) left it: 58 settings */
+        static project_v7_t o;
+        int i, p;
+        memset(&o, 0, sizeof o);
+        o.magic = proj.magic;
+        o.format = cmd[6] == '6' ? 6u : 7u;
+        keep();
+        for (p = 0; p < V7_NPARAMS; p++)
+            o.par[p] = proj.par[p];
+        o.pool = proj.pool;
+        o.leds = proj.leds;
+        o.piece = proj.piece;
+        for (i = 0; i < NPIECES; i++) {
+            for (p = 0; p < V7_NPARAMS; p++)
+                o.slot[i].par[p] = proj.slot[i].par[p];
+            o.slot[i].pool = proj.slot[i].pool;
+        }
+        if (o.format == 7u)
+            for (i = 0; i < 4; i++)
+                o.eq_gain[i] = proj.eq_gain[i], o.eq_freq[i] = proj.eq_freq[i], o.vis[i] = proj.vis[i];
         plat_store_save(OBJ_PROJ, &o, sizeof o);
         return 1;
     }

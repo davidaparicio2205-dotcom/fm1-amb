@@ -42,6 +42,13 @@ expect view 4
 tap SEQ
 expect view 12
 shot drum_texture.png
+# (v2.3) SEQ's third layer, the drum EQ, then round to the Pulse
+tap SEQ
+expect view 17
+tap SEQ
+expect view 4
+tap SEQ
+expect view 12
 # (v2.2) GLO's second layer, Visuals, then round to Setup; one layer: Colour stays
 tap GLO
 expect view 6

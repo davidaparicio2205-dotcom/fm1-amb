@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: MPL-2.0
 # Copyright (C) 2026 David (davidaparicio2205-dotcom)
-"""v2.1, the tape stop never hangs (it fell silent and stayed so): the engine's own render (tests/host/render.c),
-Static Folk, the stop at 100 for 30 s and let go, 100 times in a row; and once, after running out of tape, eased to a
-slower but audible speed (30) instead of let go. And the Stop keys (Live's D4 and E4) play the same stop as the knob
-(they did not before: the knob alone let it be heard). Each time the sound must be back within 300 ms (10 ms windows within
-10 dB of the piece's level before the stop), nothing non-finite, no click (the largest sample-to-sample step at most
-twice the piece's own without any stop), and never a silence that stays.
+"""v2.1, Slow (the tape stop) never hangs (it fell silent and stayed so): the engine's own render (tests/host/render.c),
+Static Folk, Slow at 100 for 8 s (far past its tape: v2.3) and let go, 100 times in a row; and once, after running out
+of tape, eased to a slower but audible speed (30) instead of let go. And the Slow keys (Live's D4 and E4) play the same
+Slow as the knob. Each time the live sound must be back within 300 ms (v2.3: the piece as it plays then, rendered without
+any Slow: 10 ms windows within 3 dB of it; before, its level before the stop, which held only while the tape's old sound
+played on after the release), nothing non-finite, no click (the largest sample-to-sample step at most twice the piece's
+own without any stop), and never a silence that stays.
 
     python3 tests/host/tapestop_test.py RENDER_BINARY
 """
@@ -23,7 +24,7 @@ P_TSTOP = 55
 SR = 44100
 PIECE = 7
 CYCLES = 100
-HOLD, BACK, LEAD = 30.0, 1.5, 4.0
+HOLD, BACK, LEAD = 8.0, 1.5, 4.0
 
 
 def render(args, wav):
@@ -74,13 +75,13 @@ def db(x):
 def main():
     tmp = tempfile.mkdtemp()
     fails = []
-    # the piece without any stop: its own largest step
+    # the piece without any stop, as long: its own largest step, and the live sound each release comes back to
     total = LEAD + CYCLES * (HOLD + BACK) + 2.0
     base = os.path.join(tmp, "base.wav")
-    render([str(LEAD + 8.0)], base)
+    render([f"{total:.1f}"], base)
     rb, step0, _ = windows(base)
     os.remove(base)
-    # 100 stops held 30 s, let go
+    # 100 stops held, let go
     at, t = [], LEAD
     for _ in range(CYCLES):
         at += ["--at", f"{t:.3f}:{P_TSTOP}=100", "--at", f"{t + HOLD:.3f}:{P_TSTOP}=0"]
@@ -89,6 +90,8 @@ def main():
     d = render([f"{total:.1f}"] + at, wav)
     if d["nonfinite"]:
         fails.append(f"{d['nonfinite']} non-finite samples")
+    if d.get("tstop_jumps", 0):
+        fails.append(f"Slow in full jumped {d['tstop_jumps']} times (it never may)")
     rms, step, _ = windows(wav)
     os.remove(wav)
     if step > 2.0 * step0:
@@ -96,19 +99,18 @@ def main():
     worst = 0.0
     t = LEAD
     for c in range(CYCLES):
-        before = sum(rms[int((t - 1.0) * 100):int(t * 100)]) / 100.0
         rel = t + HOLD
         k0, back_at = int(rel * 100), None
         for k in range(k0, min(k0 + int(BACK * 100), len(rms))):
-            if db(rms[k]) >= db(before) - 10.0:
+            if abs(db(rms[k]) - db(rb[k])) <= 3.0:
                 back_at = (k - k0) * 0.01
                 break
         if back_at is None or back_at > 0.30:
             fails.append(f"stop {c + 1}: not back within 300 ms ({'never' if back_at is None else f'{back_at:.2f} s'})")
         else:
             worst = max(worst, back_at)
-        tail = rms[k0 + 40:k0 + int(BACK * 100) - 5]
-        if tail and min(db(x) for x in tail) < db(before) - 40.0:
+        tail = range(k0 + 40, k0 + int(BACK * 100) - 5)
+        if any(db(rms[k]) < db(rb[k]) - 20.0 and db(rb[k]) > -60.0 for k in tail):
             fails.append(f"stop {c + 1}: a silence after it came back")
         t += HOLD + BACK
     # run out of tape, then eased to 30 (slower, still sounding), not let go
@@ -132,18 +134,18 @@ def main():
         os.remove(wav)
     base, knob, key, fast = seg
     stopped = rms_diff(base, knob, LEAD + 0.5, LEAD + 3.0)
-    for name, x, same in (("Stop (D4)", key, True), ("Stop fast (E4)", fast, False)):   # (the fast one: its own curve)
+    for name, x, same in (("Slow (D4)", key, True), ("Slow fast (E4)", fast, False)):   # (the fast one: its own curve)
         heard = rms_diff(base, x, LEAD + 0.5, LEAD + 3.0)
         off = rms_diff(knob, x, LEAD + 0.5, LEAD + 3.0)
-        print(f"tape stop: the key {name}: {db(heard):.1f} dB from the piece, {db(off):.1f} dB from the knob's stop "
+        print(f"Slow: the key {name}: {db(heard):.1f} dB from the piece, {db(off):.1f} dB from the knob's stop "
               f"(the knob {db(stopped):.1f} dB from the piece)")
         if heard < 0.5 * stopped or (same and off > 0.1 * stopped):
-            fails.append(f"the key {name} held does not play the stop")
-    print(f"tape stop: {CYCLES} stops of {HOLD:.0f} s, back within {worst * 1000:.0f} ms at worst; the largest step "
+            fails.append(f"the key {name} held does not play Slow")
+    print(f"Slow: {CYCLES} stops of {HOLD:.0f} s, back within {worst * 1000:.0f} ms at worst; the largest step "
           f"{step:.3f} (the piece's own {step0:.3f})")
     for f in fails[:12]:
         print("  FAIL " + f)
-    print("tape stop: ok" if not fails else f"TAPE STOP FAILED ({len(fails)})")
+    print("Slow: ok" if not fails else f"SLOW FAILED ({len(fails)})")
     return 1 if fails else 0
 
 

@@ -19,10 +19,7 @@ static void recipe(int i, slot_t *s) { en_piece(i, s->par, &s->pool); }
 
 /* v2.2, the general EQ's frequencies: sixth-octave steps (the preferred numbers), 40 Hz .. 16 kHz; each band moves in
  * its own stretch of them (the ranges asked for, snapped to the nearest step) */
-static const uint16_t EQ_HZ[] = {40, 45, 50, 56, 63, 71, 80, 90, 100, 112, 125, 140, 160, 180, 200, 224, 250, 280,
-                                 315, 350, 400, 450, 500, 560, 630, 710, 800, 900, 1000, 1120, 1250, 1400, 1600, 1800,
-                                 2000, 2240, 2500, 2800, 3000, 3500, 4000, 4500, 5000, 5600, 6300, 7100, 8000, 9000,
-                                 10000, 11200, 12500, 14000, 16000};
+#define EQ_HZ EN_EQ_HZ                            /* (v2.3: the engine's, the drum EQ's too) */
 static const uint8_t EQ_LO[4] = {0, 12, 28, 42}, EQ_HI[4] = {16, 28, 44, 52}, EQ_DEF[4] = {6, 19, 38, 48};
 static const uint8_t VIS_DEF[4] = {50, 50, 50, 60};
 static void eq_defaults(void)                    /* flat, at 80 Hz, 350 Hz, 3 kHz, 10 kHz; the Visuals' knobs */
@@ -128,6 +125,7 @@ static int project_valid(void)                  /* an older format: the recipes 
 #define V3_NPARAMS 23
 #define V4_NPARAMS 28
 #define V5_NPARAMS 33                            /* format 5: the eras before v2 (up to Trim) */
+#define V7_NPARAMS 58                            /* formats 6 and 7: v2 to v2.2 (up to the DJ filter) */
 typedef struct {
     int16_t par[V3_NPARAMS];
     uint16_t pool;
@@ -164,6 +162,20 @@ typedef struct {
     slot_v5_t slot[NPIECES];
     uint8_t rsv[16];
 } project_v5_t;
+
+typedef struct {
+    int16_t par[V7_NPARAMS];
+    uint16_t pool;
+} slot_v7_t;
+typedef struct {                                 /* format 7 (v2.2), and 6 (v2, v2.1) with its last 16 bytes spare */
+    uint32_t magic, format;
+    int16_t par[V7_NPARAMS];
+    uint16_t pool;
+    uint8_t leds, piece, rsv0[2];
+    slot_v7_t slot[NPIECES];
+    int8_t eq_gain[4];
+    uint8_t eq_freq[4], vis[4], rsv[4];
+} project_v7_t;
 
 static int16_t clampi(int v, int p)
 {
@@ -213,6 +225,46 @@ static int from_v5(const project_v5_t *o)
     return 0;
 }
 
+/* formats 6 and 7 (v2 to v2.2): the same pieces and settings, so everything is kept; v2.3's (the drum EQ, the bells'
+ * voice) take each piece's recipe (flat, the bells), which sounds as before. Format 6 had no EQ: flat */
+static int v7_ok(const int16_t *par)
+{
+    int i;
+    for (i = 0; i < V7_NPARAMS; i++)
+        if (par[i] < en_param_info(i)->lo || par[i] > en_param_info(i)->hi)
+            return 0;
+    return 1;
+}
+static int from_v7(const project_v7_t *o)
+{
+    int i, p;
+    if (!pool_ok(o->pool) || !v7_ok(o->par) || o->piece >= NPIECES)
+        return -1;
+    for (i = 0; i < NPIECES; i++)
+        if (!pool_ok(o->slot[i].pool) || !v7_ok(o->slot[i].par))
+            return -1;
+    project_defaults();
+    for (i = 0; i < NPIECES; i++) {
+        for (p = 0; p < V7_NPARAMS; p++)
+            proj.slot[i].par[p] = o->slot[i].par[p];
+        proj.slot[i].pool = o->slot[i].pool;
+    }
+    for (p = 0; p < V7_NPARAMS; p++)
+        proj.par[p] = o->par[p];
+    proj.pool = o->pool;
+    proj.leds = o->leds <= 2u ? o->leds : 1u;
+    proj.piece = o->piece;
+    if (o->format == 7u) {
+        for (i = 0; i < 4; i++) {
+            proj.eq_gain[i] = o->eq_gain[i];
+            proj.eq_freq[i] = o->eq_freq[i];
+            proj.vis[i] = o->vis[i];
+        }
+        eq_check();
+    }
+    return 0;
+}
+
 int project_load(void)
 {
     static union {
@@ -220,6 +272,7 @@ int project_load(void)
         project_v3_t v3;
         project_v4_t v4;
         project_v5_t v5;
+        project_v7_t v7;
     } buf;
     int n;
     memset(&buf, 0, sizeof buf);
@@ -238,11 +291,17 @@ int project_load(void)
         project_defaults();
         return -1;
     }
-    proj = buf.now;
-    if (n >= 8 && proj.magic == PROJ_MAGIC && proj.format == 6u) {   /* v2 and v2.1: the same layout, the EQ flat */
-        proj.format = PROJ_FORMAT;
-        eq_defaults();
+    if (n >= 8 && buf.now.magic == PROJ_MAGIC && (buf.now.format == 6u || buf.now.format == 7u)) {
+        if (from_v7(&buf.v7) == 0) {
+            for (n = 0; n < P_NPARAMS; n++)      /* LIVE: neutral at every start */
+                if (neutral_par(n))
+                    proj.par[n] = en_param_info(n)->def;
+            return 0;
+        }
+        project_defaults();
+        return -1;
     }
+    proj = buf.now;
     if (n >= 8 && project_valid()) {
         eq_check();
         for (n = 0; n < P_NPARAMS; n++)          /* LIVE: neutral at every start */
