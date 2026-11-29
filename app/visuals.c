@@ -667,14 +667,15 @@ static void draw_intro(uint32_t dt)
     float t = (float)dt * (1.0f / (float)INTRO_MS), sweep = fm_clampf(t * 1.6f, 0.0f, 1.0f);
     int32_t w = text_w(&FONT_M, nm), x0 = 120 - w / 2, xs = x0 - 10 + (int32_t)((float)(w + 20) * sweep), y;
     cv_rect(0, 0, 240, 144, K_BG);
-    cv_text(x0, 52, &FONT_M, nm, K_TEXT);
-    for (y = 52; y < 80; y++)                    /* what the light has not reached yet stays dark */
+    cv_text(x0, 44, &FONT_M, nm, K_TEXT);
+    text_c(120, 72, &FONT_XS, APP_BY, K_DIM);    /* (v2.3) */
+    for (y = 44; y < 86; y++)                    /* what the light has not reached yet stays dark */
         cv_rect(xs, y, 240 - xs, 1, K_BG);
-    hline_a(x0 - 10, xs, 84, K_ACC, 220);
-    glow((float)xs, 84.0f, 10.0f, W, 0.8f * (1.0f - sweep * 0.6f));
+    hline_a(x0 - 10, xs, 90, K_ACC, 220);
+    glow((float)xs, 90.0f, 10.0f, W, 0.8f * (1.0f - sweep * 0.6f));
     if (t > 0.6f) {
         int a = (int)(fm_clampf((t - 0.6f) * 3.0f, 0.0f, 1.0f) * 16.0f);
-        text_c(120, 92, &FONT_XS, en_era_name(vis.era), mix(K_BG, K_DIM, a));
+        text_c(120, 98, &FONT_XS, en_era_name(vis.era), mix(K_BG, K_DIM, a));
     }
 }
 
@@ -753,9 +754,10 @@ static void vis_init(void)
 void app_splash(void)
 {
     lcd_fill(0, 0, 240, 240, RGB(8, 8, 10));
-    cv_begin(240, 64, RGB(8, 8, 10));
+    cv_begin(240, 80, RGB(8, 8, 10));
     text_c(120, 8, &FONT_M, APP_NAME, RGB(236, 236, 240));
-    cv_rect(80, 40, 80, 1, RGB(90, 90, 98));
-    text_c(120, 44, &FONT_XS, APP_TAGLINE, RGB(130, 130, 138));
-    cv_blit(0, 88);
+    text_c(120, 36, &FONT_XS, APP_BY, RGB(170, 170, 178));   /* (v2.3) */
+    cv_rect(80, 56, 80, 1, RGB(90, 90, 98));
+    text_c(120, 60, &FONT_XS, APP_TAGLINE, RGB(130, 130, 138));
+    cv_blit(0, 80);
 }

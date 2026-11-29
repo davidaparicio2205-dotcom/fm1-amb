@@ -1,0 +1,5 @@
+# v2.3, the splash and the intro: HALF-LIGHT, then APP_BY under it (app.h)
+wait 30
+shot splash.png
+wait 1300
+shot intro.png

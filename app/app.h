@@ -11,6 +11,8 @@
 
 #define APP_NAME "HALF-LIGHT"
 #define APP_TAGLINE "four eras of night music"
+#define APP_BY "by CONEX"                        /* v2.3: under the name, on the splash and the intro (provisional: this
+                                                  * one line changes it everywhere) */
 #define APP_SPLASH                       /* app_splash (visuals.c): the name on the night, not on paper */
 void app_splash(void);
 #define APP_BLOCK 256u                   /* frames per audio block: 5.8 ms at 44.1 kHz */
