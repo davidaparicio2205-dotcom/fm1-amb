@@ -583,7 +583,8 @@ static void draw_visuals(void)
     }
     g_glow = (uint8_t)(era == 1);
     g_bold = (uint8_t)(era != 0);                /* the flat style's weight (After Dark keeps its hairlines) */
-    g_mirror = (uint8_t)(era == 2 && gv.fam != G_KALEIDO && gv.fam != G_TUNNEL && gv.fam != G_KOCH);
+    g_mirror = (uint8_t)(era == 2 && gv.fam != G_KALEIDO && gv.fam != G_TUNNEL && gv.fam != G_KOCH &&
+                         gv.fam != G_DIALS);   /* (those are symmetric already, or would collide) */
     for (s = 0; s < 2; s++) {                    /* two strips: rows 0..143, then 144..239 */
         uint32_t h = s ? 96u : 144u;
         cv_begin(240, h, K_BG);

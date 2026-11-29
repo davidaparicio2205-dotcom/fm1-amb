@@ -7,6 +7,7 @@ sheet of every era; plus the intro, a change of era, every page over a scene and
 Into docs/visuals/ (or OUTDIR).
 
   tools/capture_visuals.py [OUTDIR]          (needs Pillow; ./build.sh --host first)
+  tools/capture_visuals.py --v22 [OUTDIR]    (v2.2's alone: the Visuals page in each era as GIFs, the EQ page)
 """
 import subprocess
 import sys
@@ -16,7 +17,9 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 HOST = ROOT / "app/build/host/halflight_host"
-OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "docs/visuals"
+V22 = "--v22" in sys.argv
+ARGS = [a for a in sys.argv[1:] if a != "--v22"]
+OUT = Path(ARGS[0]) if ARGS else ROOT / "docs/visuals"
 WORK = ROOT / "app/build/capture"
 ERAS = ["after-dark", "long-glow", "clean-signal", "cut-and-paste"]
 NAMES = ["Monochrome", "Night Bus", "Pale Piano", "Neon Fog", "Glass Choir", "Glitch Garden", "Fragments", "Static Folk"]
@@ -49,8 +52,37 @@ def sheet(files, path, cols, scale=1, pad=8, bg=(0, 0, 0)):
     s.save(path)
 
 
+def v22():
+    """v2.2: the Visuals page (GLO twice) in each era, 4 s as a GIF (at half rate: 15 frames a second) and a still,
+    the knobs at their defaults then Complexity up; and the EQ page with a few bands turned"""
+    script = ["wait 2000", "tap GLO", "tap GLO"]
+    for e in range(4):
+        if e:
+            script.append("turn PRESET 2")
+        script.append("wait 9000")
+        for f in range(60):
+            script += [f"shot vis{e}_{f:03d}.png", "wait 66"]
+    run("\n".join(script) + "\n", "visuals")
+    for e in range(4):
+        frames = [WORK / f"vis{e}_{f:03d}.png" for f in range(60)]
+        ims = [Image.open(f).convert("RGB") for f in frames]
+        ims[0].save(OUT / f"visuals-era{e + 1}-{ERAS[e]}.gif", save_all=True, append_images=ims[1:], duration=66,
+                    loop=0, optimize=True)
+        Image.open(frames[30]).save(OUT / f"visuals-era{e + 1}-{ERAS[e]}.png")
+    sheet([WORK / f"vis{e}_{f:03d}.png" for e in range(4) for f in (0, 20, 40)], OUT / "visuals-sheet.png", 6)
+    script = ["wait 2000", "tap HOME", "tap HOME", "spin K1 6", "spin K2 -5", "spin K3 8", "spin K4 -10",
+              "wait 1500", "shot eq.png", "press HOME", "spin K2 3", "wait 300", "shot eq_freq.png", "release HOME"]
+    run("\n".join(script) + "\n", "eq")
+    for n in ("eq", "eq_freq"):
+        Image.open(WORK / f"{n}.png").save(OUT / f"page-{n.replace('_', '-')}.png")
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
+    if V22:
+        v22()
+        print(f"visuals in {OUT}")
+        return
     # every piece: grown for 20 s, then 3 s of frames
     script = ["wait 2000"]
     for p in range(8):
@@ -116,6 +148,7 @@ def main():
     for e in range(4):
         sheet([WORK / f"layer{e}_{k}.png" for k in range(len(layers))], OUT / f"layers-era{e + 1}-{ERAS[e]}.png", 4)
     sheet([WORK / f"layer{e}_{k}.png" for e in range(4) for k in (0, 5, 6)], OUT / "modules-sheet.png", 6)
+    v22()
     print(f"visuals in {OUT}")
 
 

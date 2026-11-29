@@ -26,7 +26,8 @@ the same tools, and an FM-1 that fails to start twice comes up in a safe mode an
 | Keys | The scale: each key adds its note or takes it out |
 | PLAY · REC · EDIT | Grow / rest · freeze · the next chord |
 | HOME · ENV · ARP · LFO · SEQ · FX · GLO · SEL | The pages: Garden, Pad, Bells, Bass, Pulse, Space, Setup, Colour; KNOB 1–4 set their values |
-| The page's button again | Its next layer: HOME the **Mixer**; ENV, ARP, LFO, SEQ the layer's **texture**; FX the **Master**, then **Live** |
+| The page's button again | Its next layer: HOME the **Mixer**, then the **EQ**; ENV, ARP, LFO, SEQ the layer's **texture**; FX the **Master**, then **Live**; GLO **Visuals** (the whole screen) |
+| On the EQ | KNOB 1–4 the bands' gain; HOME held + a knob its frequency; HOME + EDIT flat. Global, saved |
 | Keys, on Live | Played while held: repeats (1/4 to 1/32, triplet), stops, reverse, pitch down, drums alone, crush, gate; never saved |
 | SELECT | The previous or next page (its first layer); with HOME held, the tempo |
 | ALGORITHM · PRESETS | The mode · the piece (eight, two an era) |

@@ -167,3 +167,30 @@ under it (the repeat's slices, or the tape's speed).
 
 `visuals/scorecards.md` scores each era from 1 to 5 on era identity, beauty and craft, motion quality, sync with
 the sound, legibility, and cohesion, with the iteration's frames.
+
+## The Visuals page (v2.2)
+
+GLO's second layer gives the whole screen (240 × 240) to a figure: recursive geometry drawn as lines, generated and
+never the same twice, in the era's palette (`app/geom.c`; the decisions in V22_DECISIONS.md).
+
+- **The figures:**
+  - a tunnel of nested polygons
+  - Sierpinski's triangle and carpet, zoomed into forever
+  - Koch's snowflake
+  - Pythagoras' tree
+  - kaleidoscopes of 6, 8 or 12 axes
+  - spirograph curves and the flower of life
+  - flat dials
+- **The flat style:** over all of them, bold two-pixel strokes, round corner dots and solid shapes.
+- **The eras:**
+  - After Dark: white hairlines and grain on black
+  - Long Glow: neon with a halo, breathing
+  - Clean Signal: ink on white, mirrored, cut clean
+  - Cut & Paste: ink on paper, cut into blocks that shift and swap on the pulse
+- **The music:**
+  - the chords mutate the figure
+  - the kick pushes it
+  - the pad, bass and bells light, weigh and spark it
+  - the cuts and Live glitch it
+- **How it is drawn:** in two strips with the existing canvas, no buffer of its own. GIFs:
+  `visuals-era1-after-dark.gif` … `visuals-era4-cut-and-paste.gif`, and `visuals-sheet.png`.

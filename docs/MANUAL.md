@@ -331,13 +331,13 @@ for a second and the card explains that layer.
 
 | Button | A | B | C |
 |---|---|---|---|
-| HOME | Garden: Tempo, Evolve, Motion, Drift | **Mixer**: Pad, Bells, Bass, Pulse | |
+| HOME | Garden: Tempo, Evolve, Motion, Drift | **Mixer**: Pad, Bells, Bass, Pulse | **EQ**: Low, Low mid, High mid, High |
 | ENV | Pad: Level, Swell, Bright, Voice | **Pad texture**: Cutoff, Width, Air, Attack | |
 | ARP | Bells: Level, Density, Tone, Octave | **Bell texture**: Decay, Metal, Stutter, Spread | |
 | LFO | Bass: Level, Octave, Glide, Fifth | **Bass texture**: Drive, Cutoff, Sub, Grain | |
 | SEQ | Pulse: Level, Pattern, Swing, Hats | **Drum texture**: Kick, Snare, Hat decay, Crush | |
 | FX | Space: Echo, Echo time, Reverb, Size | **Master**: Stop, Repeat, Res, Drive | **Live**: Mix, Decay, Wash, DJ filter |
-| GLO | Setup: Root, Tune, MIDI out, Lights | | |
+| GLO | Setup: Root, Tune, MIDI out, Lights | **Visuals**: Speed, Complexity, Zoom, Reactivity | |
 | SEL | Colour: Chorus, Phaser, Cuts, Room | | |
 
 The new layers draw a panel of their own in the middle of the screen, in the era's colours. Each knob has its own
@@ -347,6 +347,51 @@ colour there and in the knob strip.
 
 Four faders, one per layer, each with a meter that holds its peak for a second. The faders are the same values as
 each layer's Level (KNOB 1 on its page): moving one moves the other.
+
+### The EQ (HOME, three times)
+
+A four-band EQ on the whole sound, at the very end, to fit HALF-LIGHT to the room you're in. It belongs to you, not to
+the piece: every piece plays through it, it's saved, and holding SAVE (the piece's recipe) doesn't touch it.
+
+| Knob | Band | Kind | Frequency (default) | HOME held + the knob |
+|---|---|---|---|---|
+| 1 | Low | shelf | 80 Hz | 40–250 Hz |
+| 2 | Low mid | bell | 350 Hz | 160 Hz–1 kHz |
+| 3 | High mid | bell | 3 kHz | 1–6.3 kHz |
+| 4 | High | shelf | 10 kHz | 5–16 kHz |
+
+- **A knob sets its band's gain,** ±12 dB in half-dB steps. 0 is off: a flat EQ changes nothing at all.
+- **Hold HOME and turn a knob** to move that band's frequency, a sixth of an octave a step. The cells then show the
+  frequencies. Letting go of HOME afterwards doesn't change the page.
+- **Hold HOME and press EDIT** to set the EQ flat again. The frequencies are kept.
+- **Raising bands brings the level down a little,** so a boost reshapes the sound instead of making it jump out.
+- **The screen** draws the EQ's curve as it moves, with each band's point in its knob's colour. Behind it, the
+  output's level in four bands. Under it, the exact values ("LOW +3.0dB 80HZ").
+
+### Visuals (GLO, twice)
+
+The whole screen becomes a moving figure, and nothing else: no header, no knobs. It's geometry that keeps drawing
+itself: tunnels of polygons, Sierpinski's triangle and carpet zooming in forever, Koch's snowflake, Pythagoras' tree,
+kaleidoscopes, spirograph curves, and flat toy dials. Each era draws it its own way:
+- **After Dark:** white hairlines on black, slow, with film grain.
+- **Long Glow:** neon lines with a glow, breathing with the bass.
+- **Clean Signal:** ink on white, in perfect mirror symmetry, with clean cuts.
+- **Cut & Paste:** ink on paper, the screen cut into blocks that shift and swap on the beat.
+
+The music moves it:
+- **A chord change:** the figure mutates. Every few chords, a new kind of figure.
+- **The kick:** a small push.
+- **The layers:** the pad lights the lines, the bass weighs them, the bells spark.
+- **The cuts and Live:** glitches.
+
+The knobs (saved, the same in every piece):
+- **Speed:** how fast it moves.
+- **Complexity:** how deep the recursion goes, and how many mirror axes.
+- **Zoom:** how far and how fast the camera drifts.
+- **Reactivity:** how much the music moves it.
+
+A knob turned shows its value at the foot for a moment. Any page's button leaves Visuals, and GLO again goes back
+to Setup. Hold GLO for its card.
 
 ### The textures (ENV, ARP, LFO, SEQ, twice)
 
@@ -479,6 +524,8 @@ the tempo, the pad's sound and the bells' octave, plus Tune, MIDI out and Lights
 - Hold SAVE for 1.5 s to put the piece back to its recipe. That isn't saved until the next save,
   so if you switch off before then, your version comes back.
 - Each piece keeps its textures, Master and Cuts with it. Live is never saved.
+- The EQ and the Visuals' knobs are yours, not a piece's: saved once for all eight.
+- Coming from v2 or v2.1: everything is kept, and the EQ starts flat.
 - Coming from the eras before v2 (the previous HALF-LIGHT): everything is kept as you left it. The new values
   (textures, Master, Cuts) start from each piece's recipe, which sounds as before. The exception is Cuts, the era's
   new glitch, which starts at each piece's own amount.
