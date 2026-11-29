@@ -1447,6 +1447,27 @@ static void sp_page(int all)
         sp_int(vis.fps);
         sp_cat(" fps");
     }
+    if (ui.view == V_SETUP) {                    /* (v2.3) and the rest of Setup's foot, for a reader on a computer */
+        sp_cat(". Peak ");
+        sp_int(vis.cpu_max);
+        sp_cat("%, average ");
+        sp_int(hl_diag.cpu_n ? hl_diag.cpu_sum / hl_diag.cpu_n : 0u);
+        sp_cat("%, xruns ");
+        sp_int(plat_xruns());
+        sp_cat(", guard ");
+        sp_int(en_guard);
+#ifndef PLAT_HOST
+        {
+            extern uint32_t _bss_end[];
+            sp_cat(", RAM free ");
+            sp_int((uint32_t)(0x01C08000u + 96u * 1024u - (uint32_t)_bss_end));
+        }
+#endif
+        sp_cat(", stack ");
+        sp_int((uint32_t)(plat_stack_left(PLAT_STK_MAIN) < 0 ? 0 : plat_stack_left(PLAT_STK_MAIN)));
+        sp_cat(" and ");
+        sp_int((uint32_t)(plat_stack_left(PLAT_STK_IRQ) < 0 ? 0 : plat_stack_left(PLAT_STK_IRQ)));
+    }
 #endif
     if (batt_words(batt())) {
         sp_cat(". ");
