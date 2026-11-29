@@ -88,14 +88,12 @@ static void page_mixer(void)
     }
 }
 
-/* the master: the response of the two filters, live (their Hz as they glide, the DJ filter in them), a log grid of
- * 20 Hz .. 20 kHz and -24 .. +12 dB; under it the readings and the drive */
-static void page_master(void)
+/* the response of the master's two filters, live (their Hz as they glide, the DJ filter in them), on a log grid of
+ * 20 Hz .. 20 kHz and -24 .. +12 dB (the Master page's, and v2.4's DJ filter page) */
+static void filt_curve(int32_t x0, int32_t y0, int32_t w, int32_t h, uint16_t fill)
 {
     float hp, lp, q;
-    int32_t x0 = 10, y0 = 18, w = 220, h = 84, i, py = -1;
-    char t[12];
-    mod_ground("MASTER", "SLOW REP RES DRV");
+    int32_t i, py = -1;
     en_master_state(&hp, &lp, &q);
     cv_rect(x0, y0, w, h, K_BG);
     for (i = 0; i < 3; i++) {                    /* 100 Hz, 1 kHz, 10 kHz */
@@ -124,11 +122,20 @@ static void page_master(void)
         yy = y0 + h / 3 - (int32_t)(fm_clampf(db, -24.0f, 12.0f) * (float)h / 36.0f);
         if (yy > y0 + h - 2)
             yy = y0 + h - 2;
-        cv_rect(px, yy, w / 60 + 1, y0 + h - 1 - yy, mix(K_BG, knob_col(1), 4));
+        cv_rect(px, yy, w / 60 + 1, y0 + h - 1 - yy, fill);
         if (py >= 0)
             cv_line(px - w / 60, py, px, yy, K_ACC);
         py = yy;
     }
+}
+
+/* the master: the two filters' response; under it the readings and the drive */
+static void page_master(void)
+{
+    int32_t i;
+    char t[12];
+    mod_ground("MASTER", "SLOW REP RES DRV");
+    filt_curve(10, 18, 220, 84, mix(K_BG, knob_col(1), 4));
     {   /* the readings: each in its knob's colour */
         static const uint8_t P[4] = {P_TSTOP, P_REPEAT, P_RES, P_DRIVE};
         static const char *const N[4] = {"SLOW", "REP", "RES", "DRV"};
@@ -149,6 +156,42 @@ static void page_master(void)
             cv_text(24, 131, &FONT_XS, t, K_ACC);
         }
     }
+}
+
+/* v2.4, the DJ filter on its own page (FX's fourth: Live keeps the record): the filters' response large, as it
+ * glides; under it which way it cuts and where, and the knob as a bar from the middle (down the low-pass, up the
+ * high-pass) */
+static void page_dj(void)
+{
+    const int v = proj.par[P_DJF];
+    float hp, lp, q;
+    int32_t c = 120, d = v * 110 / 50;
+    char t[12], u[24];
+    mod_ground("DJ FILTER", "DJ RES");
+    filt_curve(10, 18, 220, 92, mix(K_BG, knob_col(0), v ? 6 : 3));
+    en_master_state(&hp, &lp, &q);
+    if (v < 0 && lp > 0.0f) {
+        cv_text(10, 113, &FONT_XS, "LOW-PASS", K_DIM);
+        itoa_u((uint32_t)(lp + 0.5f), t);
+    } else if (v > 0 && hp > 0.0f) {
+        cv_text(10, 113, &FONT_XS, "HIGH-PASS", K_DIM);
+        itoa_u((uint32_t)(hp + 0.5f), t);
+    } else {
+        cv_text(10, 113, &FONT_XS, "OPEN", K_DIM);
+        t[0] = 0;
+    }
+    if (t[0]) {
+        int32_t e;
+        caps(u, t, sizeof u);
+        e = cv_text(70, 113, &FONT_XS, u, K_TEXT);
+        cv_text(e + 2, 113, &FONT_XS, "HZ", K_DIM);
+    }
+    cv_rect(10, 128, 220, 3, K_PANEL);           /* the knob: from the middle */
+    cv_rect(c, 126, 1, 7, K_TEXT);
+    if (d < 0)
+        cv_rect(c + d, 128, -d, 3, knob_col(0));
+    else if (d > 0)
+        cv_rect(c + 1, 128, d, 3, knob_col(0));
 }
 
 /* LIVE (v2.3): a record, turning as the sound does (OP-1 in spirit only: flat, thin lines, the era's colours; nothing
@@ -497,6 +540,8 @@ static void draw_module(void)
         page_mixer();
     else if (ui.view == V_MASTER)
         page_master();
+    else if (ui.view == V_DJ)
+        page_dj();
     else if (ui.view == V_LIVE)
         page_live();
     else

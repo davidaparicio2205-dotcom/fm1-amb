@@ -75,6 +75,7 @@ enum {
 static inline int en_param_live(int p) { return p >= P_LIVE0 && p <= P_LIVE1; }
 /* the EQs' frequencies (v2.2's general EQ, v2.3's drum EQ): sixth-octave steps, 40 Hz .. 16 kHz */
 #define EN_EQ_NHZ 53
+#define EN_EQ_MAX 30                                  /* v2.4: both EQs' gains, half dB: +-15 dB (v2.2, v2.3: +-12) */
 extern const uint16_t EN_EQ_HZ[EN_EQ_NHZ];
 enum { EN_BV_BELLS, EN_BV_PIANO, EN_BV_FELT, EN_NBV };   /* the bells' voices */
 typedef struct {

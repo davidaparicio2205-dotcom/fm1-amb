@@ -107,7 +107,7 @@ The drawing at the top shows every control. Here they are in more detail.
 | HOME | Opens the Garden page, for the whole garden. Press it again for the **Mixer**. |
 | SEL | Opens the Colour page: chorus, phaser, the era's cuts and the snare's room. |
 | ENV · ARP · LFO · SEQ | Open the layers' pages: Pad, Bells, Bass and Pulse. Press the same button again for the layer's **texture**. |
-| FX | Opens the Space page. Press it again for the **Master**, and again for **Live** (the keys then play it). |
+| FX | Opens the Space page. Press it again for the **Master**, again for **Live** (the keys then play it), and again for the **DJ filter**. |
 | GLO | Opens the Setup page. The lit button shows which page you're on. |
 | SELECT | Turns to the previous or next page (always its first layer). To change the tempo from any page, hold HOME and turn SELECT. |
 | ALGORITHM | Picks the mode: Ionian, Dorian, Phrygian, Lydian, Mixolydian, Aeolian, or pentatonic major or minor. It loads the mode's scale. Once you change the scale with the keys, it's Custom. |
@@ -339,7 +339,7 @@ for a second and the card explains that layer.
 | ARP | Bells: Level, Density, Tone, Voice | **Bell texture**: Decay, Metal, Stutter, Spread | |
 | LFO | Bass: Level, Octave, Glide, Fifth | **Bass texture**: Drive, Cutoff, Sub, Grain | |
 | SEQ | Pulse: Level, Pattern, Swing, Hats | **Drum texture**: Kick, Snare, Hat decay, Crush | **Drum EQ**: Low, Low mid, High mid, High |
-| FX | Space: Echo, Echo time, Reverb, Size | **Master**: Slow, Repeat, Res, Drive | **Live**: Mix, Decay, Wash, DJ filter |
+| FX | Space: Echo, Echo time, Reverb, Size | **Master**: Slow, Repeat, Res, Drive | **Live**: Mix, Decay, Wash, DJ filter; **D: the DJ filter**: DJ filter, Res |
 | GLO | Setup: Root, Tune, MIDI out, Lights | **Visuals**: Speed, Complexity, Zoom, Reactivity | |
 | SEL | Colour: Chorus, Phaser, Cuts, Room | | |
 
@@ -363,11 +363,15 @@ the piece: every piece plays through it, it's saved, and holding SAVE (the piece
 | 3 | High mid | bell | 3 kHz | 1–6.3 kHz |
 | 4 | High | shelf | 10 kHz | 5–16 kHz |
 
-- **A knob sets its band's gain,** ±12 dB in half-dB steps. 0 is off: a flat EQ changes nothing at all.
+- **A knob sets its band's gain,** ±15 dB (v2.4; ±12 before). Within 6 dB of flat a detent is half a dB, beyond it
+  a whole dB, so small corrections stay fine. 0 is off: a flat EQ changes nothing at all.
 - **Hold HOME and turn a knob** to move that band's frequency, a sixth of an octave a step. The cells then show the
   frequencies. Letting go of HOME afterwards doesn't change the page.
 - **Hold HOME and press EDIT** to set the EQ flat again. The frequencies are kept.
-- **Raising bands brings the level down a little,** so a boost reshapes the sound instead of making it jump out.
+- **A boost is heard whole** (v2.4): +12 dB moves its band about 12 dB. Only when the output nears the top does a
+  protection bring the level down, just enough to keep the limiter clear. (Until v2.3 every boost brought the whole
+  level down by half of it.)
+- The middle bands are a little wider (Q 0.7) than before.
 - **The screen** draws the EQ's curve as it moves, with each band's point in its knob's colour. Behind it, the
   output's level in four bands. Under it, the exact values ("LOW +3.0dB 80HZ").
 
@@ -440,9 +444,11 @@ The drums' own EQ (v2.3), the piece's, saved with it. It works like the EQ, on t
 - **Low mid** (a bell, 250 Hz, 100 Hz–1 kHz): the snare's body.
 - **High mid** (a bell, 3.5 kHz, 1–8 kHz): the attack.
 - **High** (a shelf, 10 kHz, 5–16 kHz): the hats and the air.
-- ±12 dB; 0 is off. **Hold HOME and turn a knob** for its frequency; **HOME + EDIT** sets it flat.
-- The screen shows the curve, small, with the drums' level by band behind it. The reverb and the snare's room take
-  the drums before this EQ, so a cut of the highs leaves their tail as it was.
+- ±15 dB, as the EQ's knobs; 0 is off. **Hold HOME and turn a knob** for its frequency; **HOME + EDIT** sets it flat.
+- **It reaches the drums' tails too** (v2.4): what the drums send to the reverb, the echo and the snare's room goes
+  through it, so a cut of the highs or a boost of the lows is heard on the whole kit.
+- The screen shows the curve, small, with the drums' level by band behind it.
+- **The drums themselves are v2.2's again** (v2.4): the Drum EQ is the way to make them deeper.
 
 ### The Master (FX, twice)
 
@@ -502,16 +508,26 @@ The four knobs:
 - **Decay** makes each pass of the repeat quieter.
 - **Wash** sends the whole mix into the reverb and holds it longer, the level about the same.
 - **DJ filter** is one knob: left closes the low-pass, right opens the high-pass, the middle (Flat) is neutral. It
-  moves the Master's filters, with the Master's Res. Its cell in the knob strip draws the cut, small and live.
+  moves the Master's filters, with the Master's Res. Its own page is FX's next (see below).
+
+### The DJ filter (FX, four times)
+
+The DJ filter on its own page (v2.4), so Live keeps the record:
+- **DJ filter:** the same knob as Live's fourth. Left closes the low-pass, right opens the high-pass.
+- **Res:** the Master's resonance, here too.
+- The screen draws the filters' curve large as it glides, which way it cuts and where ("LOW-PASS 1424 HZ").
+- Like Live, it's never saved: a piece change, SAVE held and a start set it back to Flat.
 
 ### When the FM-1 is busy
 
 Only if the sound were about to break up (the audio close to its whole time), HALF-LIGHT sets aside the least
 audible new effects, one at a time:
-1. Air
-2. Crush's lower rate
-3. new cuts
+1. Air, and the pad's tamer
+2. Crush's lower rate, and the piano's upper partials
+3. the Drum EQ on the drums' tails (v2.4; until v2.3, new cuts)
 4. the bass's Grain and Drive
+
+The eras' cuts are never set aside (v2.4).
 
 **LOAD** shows in the status strip while it does, and they come back by themselves when there's room. What you are
 playing (the Master, the DJ filter, Wash, Live) and the pieces' own sound are never touched. On the FM-1 itself
@@ -657,7 +673,7 @@ Each piece has its own values (`app/dsp/amb.c`, `PIECES`). These are Monochrome'
 | Colour | Cuts | 0–100 | 10 |
 | Colour | Room | 0–100 | 0 |
 | Mixer | Pad, Bells, Bass, Pulse | 0–100 | the layers' Levels |
-| Drum EQ | Low, Low mid, High mid, High | −12 – +12 dB (half dB) at 63 Hz, 250 Hz, 3.5 kHz, 10 kHz | 0 dB |
+| Drum EQ | Low, Low mid, High mid, High | −15 – +15 dB (half dB) at 63 Hz, 250 Hz, 3.5 kHz, 10 kHz | 0 dB |
 | Pad texture | Cutoff | −50 – +50 (±2 octaves) | 0 |
 | Pad texture | Width | 0–100 | 50 |
 | Pad texture | Air | 0–100 | Off |
@@ -681,7 +697,7 @@ Each piece has its own values (`app/dsp/amb.c`, `PIECES`). These are Monochrome'
 | Live | Mix | 0–100 | 100 (never saved) |
 | Live | Decay | 0–100 | 0 (never saved) |
 | Live | Wash | 0–100 | Off (never saved) |
-| Live | DJ filter | LP 50 – Flat – HP 50 | Flat (never saved) |
+| Live, DJ filter | DJ filter | LP 50 – Flat – HP 50 | Flat (never saved) |
 | Setup | Root | C – B | A |
 | Setup | Tune | −50 – +50 cents | 0 |
 | Setup | MIDI out | Off, On | On |

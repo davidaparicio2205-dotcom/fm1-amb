@@ -35,7 +35,7 @@ static void eq_check(void)                       /* anything out of its range: i
 {
     int b;
     for (b = 0; b < 4; b++) {
-        if (proj.eq_gain[b] < -24 || proj.eq_gain[b] > 24)
+        if (proj.eq_gain[b] < -EN_EQ_MAX || proj.eq_gain[b] > EN_EQ_MAX)
             proj.eq_gain[b] = 0;
         if (proj.eq_freq[b] < EQ_LO[b] || proj.eq_freq[b] > EQ_HI[b])
             proj.eq_freq[b] = EQ_DEF[b];
