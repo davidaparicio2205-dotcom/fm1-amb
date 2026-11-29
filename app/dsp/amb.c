@@ -690,9 +690,27 @@ typedef struct {
     float rs;                                   /* its send to the plate (0.7; a Long Glow shimmer's more) */
     int32_t wait;
     uint8_t on, note, loop;
+    uint8_t voice;                               /* (v2.3) EN_BV_*: the voice it was struck with */
 } bell_t;
 static bell_t bell[NBELL];
 static float bell_vol, btone;
+/* v2.3, the bells' other voices (P_BVOICE): a piano, and a felt piano, played by the same loops an octave lower.
+ * Additive: four partials of a string (stretched by its stiffness, f_n = n f (1 + B n^2 / 2)), each falling in two
+ * stages (the prompt sound, then the aftersound), the higher ones and the higher notes sooner; a second string a
+ * little sharp beating against the first; the hammer a short burst of low-passed noise (the felt's softer, darker,
+ * longer: the mechanism heard). Its own state, the strike's (bell_t keeps the rest) */
+#define PN_N 4
+#ifndef PN_GAIN
+#define PN_GAIN 2.9f                             /* as loud as the bells (the renders' loudness, the eight pieces) */
+#endif
+typedef struct {
+    float ph[PN_N], inc[PN_N], as[PN_N], af[PN_N], ds[PN_N], df[PN_N];   /* phases, increments, the two stages' levels
+                                                  * and their decays */
+    float ph2, inc2;                             /* the second string */
+    float hn, hd, hk, hz;                        /* the hammer: its level, decay, low-pass, state */
+    float ar, a1;                                /* the strike's rise; the first partial's level at the strike */
+} pn_t;
+static pn_t pn[NBELL];
 static int8_t loop_note[EN_NLOOP][EN_LOOP_MAX];
 static uint8_t loop_vel[EN_NLOOP][EN_LOOP_MAX], loop_pos[EN_NLOOP];
 static const uint8_t LOOP_BASE[EN_NLOOP] = {72, 67, 79, 62};     /* each loop's register */
@@ -901,6 +919,53 @@ static const float LOOP_IDX[EN_NLOOP] = {1.0f, 0.55f, 1.5f, 0.8f}, LOOP_DEC[EN_N
 static const int8_t LOOP_RAT[EN_NLOOP] = {0, 0, 1, -1};
 
 static float bell_short = 1.0f;                 /* a stutter's strikes ring short (0.25): fewer voices at once */
+/* (v2.3) a piano's strike: note n (the bells' own), the bells' t60 (with Decay and a stutter's
+ * shortening in it) setting the first partial's. Bell tone: the hammer's hardness (brighter), Metal: the string's
+ * stiffness (more stretched, more metallic), Spread and the stutter as the bells'. */
+static void piano_strike(int i, int n, float vel, float t60)
+{
+    static const float LG[PN_N] = {0.0f, 1.0f, 1.585f, 2.0f};   /* log2 of the partials' numbers */
+    pn_t *q = &pn[i];
+    bell_t *v = &bell[i];
+    const int felt = v->voice == EN_BV_FELT;
+    const float reg = fm_clampf((float)(n - 60) * (1.0f / 24.0f), -1.0f, 1.0f),
+                f = v->cinc,                     /* (the bell's own note) */
+                B = 0.0002f + 0.0003f * fm_maxf(reg, 0.0f) + (float)par[P_METAL] * 0.00004f,
+                hard = fm_clampf(0.35f + 0.5f * btone + 0.35f * vel, 0.0f, 1.2f),
+                p = (felt ? 2.6f : 1.6f) - (felt ? 0.6f : 1.0f) * hard,   /* the partials' fall: 1 / n^p */
+                t1 = t60 * (felt ? 0.75f : 1.35f) * fm_clampf(1.15f - 0.45f * reg, 0.5f, 1.6f);
+    float sum = 0.0f;
+    int k;
+    for (k = 0; k < PN_N; k++) {
+        const float m = (float)(k + 1), a = fm_exp2f(-p * LG[k]),
+                    tn = t1 / (1.0f + 0.55f * (float)k * (1.0f + 0.5f * reg));   /* the higher, the sooner */
+        q->ph[k] = 0.0f;
+        q->inc[k] = f * m * (1.0f + 0.5f * B * m * m);
+        {   /* warm on the FM-1's speaker: a partial above 1.8 kHz softer as it goes up (as the top bells), where a
+             * pure partial pierces */
+            const float fh = q->inc[k] * EN_SR, w = fh > 1800.0f ? 1800.0f / fh : 1.0f;
+            if (q->inc[k] > 0.45f)
+                q->inc[k] = 0.0f, q->as[k] = q->af[k] = 0.0f;   /* (above Nyquist: silent) */
+            else
+                q->af[k] = 0.55f * a * w * w, q->as[k] = 0.45f * a * w * w;
+        }
+        q->ds[k] = fm_expf(-6.9f / (tn * EN_SR));
+        q->df[k] = fm_expf(-6.9f / (tn * 0.16f * EN_SR));
+        sum += a;
+    }
+    for (k = 0; k < PN_N; k++) {                 /* the strike's level: vel, whatever the hardness */
+        q->af[k] *= vel / sum;
+        q->as[k] *= vel / sum;
+    }
+    q->a1 = q->af[0] + q->as[0];
+    q->ph2 = 0.25f;
+    q->inc2 = q->inc[0] * 1.0007f;               /* the second string, 1.2 cents sharp */
+    q->hn = vel * (felt ? 0.10f : 0.13f) * (0.6f + 0.6f * hard);
+    q->hd = fm_expf(-6.9f / ((felt ? 0.03f : 0.012f) * EN_SR));
+    q->hk = felt ? 0.10f : 0.32f;
+    q->hz = 0.0f;
+    q->ar = felt ? 0.006f : 0.03f;               /* the rise: ~4 ms felt, ~1 ms */
+}
 static float bell_rs = 0.7f;                    /* the next strike's plate send */
 static void bell_voice(int l, int n, float vel, int32_t wait)
 {
@@ -945,6 +1010,9 @@ static void bell_voice(int l, int n, float vel, int32_t wait)
     v->gr = fm_sinf(p);
     v->wait = wait;
     v->rs = bell_rs;
+    v->voice = (uint8_t)par[P_BVOICE];
+    if (v->voice != EN_BV_BELLS)
+        piano_strike((int)(v - bell), n, vel, t60);
     en_loop_glow[l] = 1.0f;
     midi(0x91, (uint32_t)n, (uint32_t)(vel * 110.0f));
 }
@@ -2149,6 +2217,49 @@ static void render_bells(uint32_t n)
             j = (uint32_t)v->wait;
             v->wait = 0;
         }
+        if (v->voice != EN_BV_BELLS) {           /* (v2.3) a piano's strings and hammer */
+            pn_t *q = &pn[i];
+            const float gp = g * PN_GAIN * (v->voice == EN_BV_FELT ? 0.92f : 1.0f);
+            float e0 = 0.0f;
+            for (; j < n; j++) {
+                float x = 0.0f, h;
+                int k;
+                for (k = 0; k < PN_N; k++) {
+                    const float e = q->af[k] + q->as[k];
+                    x += sine(q->ph[k]) * e;
+                    q->ph[k] += q->inc[k];
+                    if (q->ph[k] >= 1.0f)
+                        q->ph[k] -= 1.0f;
+                    q->af[k] *= q->df[k];
+                    q->as[k] *= q->ds[k];
+                }
+                e0 = q->af[0] + q->as[0];
+                x += 0.35f * sine(q->ph2) * e0;
+                q->ph2 += q->inc2;
+                if (q->ph2 >= 1.0f)
+                    q->ph2 -= 1.0f;
+                noise = noise * 1664525u + 1013904223u;
+                q->hz += q->hk * ((float)(int32_t)noise * (1.0f / 2147483648.0f) - q->hz);
+                h = q->hz * q->hn;
+                q->hn *= q->hd;
+                x = (x * att + h) * gp;
+                mixl[j] += x * v->gl;
+                mixr[j] += x * v->gr;
+                rsend[j] += x * rs;
+                esend[j] += x * 0.85f;
+                att += (1.0f - att) * q->ar;
+            }
+            v->att = att;
+            v->amp = e0 + q->hn;                 /* (the meters, and the quietest voice taken first) */
+            q->hz = fm_flush(q->hz);
+            for (j = 0; j < PN_N; j++)
+                q->af[j] = fm_flush(q->af[j]);
+            if (e0 + q->as[1] + q->as[2] < 0.0006f && q->hn < 0.0006f) {   /* -64 dB: the voice is free again */
+                v->on = 0;
+                midi(0x81, v->note, 0);
+            }
+            continue;
+        }
         for (; j < n; j++) {
             float m = sine(mph) * idx, x;
             float p = cph + m + 4.0f;            /* + 4 turns: positive for the table */
@@ -2217,10 +2328,10 @@ static void render_hat(drum_t *v, uint32_t n, float g, float pl, float pr)
     v->on = amp > 0.0005f;
 }
 
-/* v2.3, the drums a little deeper (the player: "more body below, the highs kept"): the kick's fundamental 1.6 dB up
+/* v2.3, the drums a little deeper (the player: "more body below, the highs kept"): the kick's fundamental 2.6 dB up
  * against its second harmonic (which keeps carrying it on small speakers), the snare's body (its 190 Hz tone) 4.6 dB
  * up under the same noise, room and plate. HL_V22: as before */
-#define KICK_BODY (HL_V22 ? 1.0f : 1.2f)
+#define KICK_BODY (HL_V22 ? 1.0f : 1.35f)
 #define SNARE_BODY (HL_V22 ? 0.5f : 0.85f)
 static void render_snare(drum_t *v, uint32_t n, float g, float pl, float pr)
 {
