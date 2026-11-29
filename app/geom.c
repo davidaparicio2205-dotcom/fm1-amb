@@ -54,7 +54,7 @@ static const char *const G_NAME[G_NFAM] = {"TUNNEL", "SIERPINSKI", "CARPET", "SN
                                            "SPIROGRAPH", "DIALS", "CUBES", "TORUS", "ICOSAHEDRON", "TERRAIN",
                                            "DEEP TUNNEL"};
 static struct {
-    uint32_t seed, chord, last_ms, born_ms, spark_ms;
+    uint32_t seed, chord, last_ms, born_ms, spark_ms, lod_ms;
     float t, zoom, rot, kick, glitch, kick_prev, cost;
     float flash, snare_prev, hat_prev, shake, bell_prev[EN_NLOOP], burst, breath, fade, a3[3];   /* (v2.3) */
     uint8_t fam, chords, cut_n, era;
@@ -927,9 +927,11 @@ static void draw_visuals(void)
         if (d > hl_diag.draw_max && now > 5000u)
             hl_diag.draw_max = d;
         gv.cost += ((float)d * (1.0f / 24000.0f) - gv.cost) * 0.25f;   /* ms, smoothed over a few frames */
-        if (gv.cost > 30.0f && gv.lod > -6)
-            gv.lod--, gv.cost = 25.0f;           /* (then wait for the new cost to show) */
-        else if (gv.cost < 20.0f && gv.lod < 0)
-            gv.lod++, gv.cost = 25.0f;
+        /* (v2.3) and the frame rate itself: under 25 a second (the audio's load takes the main loop's time too, which
+         * the drawing's own cost does not see), a level given up; back only at 28 and a cheap frame, 2 s apart */
+        if ((gv.cost > 28.0f || (vis.fps && vis.fps < 25u && now - gv.lod_ms > 1200u)) && gv.lod > -6)
+            gv.lod--, gv.cost = 25.0f, gv.lod_ms = now;   /* (then wait for the new cost to show) */
+        else if (gv.cost < 18.0f && vis.fps >= 28u && gv.lod < 0 && now - gv.lod_ms > 2000u)
+            gv.lod++, gv.cost = 25.0f, gv.lod_ms = now;
     }
 }

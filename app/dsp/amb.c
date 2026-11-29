@@ -706,7 +706,7 @@ static float bell_vol, btone;
 #endif
 typedef struct {
     float ph[PN_N], inc[PN_N], as[PN_N], af[PN_N], ds[PN_N], df[PN_N];   /* phases, increments, the two stages' levels
-                                                  * and their decays */
+                                                  * and their decays (log2, a sample) */
     float ph2, inc2;                             /* the second string */
     float hn, hd, hk, hz;                        /* the hammer: its level, decay, low-pass, state */
     float ar, a1;                                /* the strike's rise; the first partial's level at the strike */
@@ -950,8 +950,8 @@ static void piano_strike(int i, int n, float vel, float t60)
             else
                 q->af[k] = 0.55f * a * w * w, q->as[k] = 0.45f * a * w * w;
         }
-        q->ds[k] = fm_expf(-6.9f / (tn * EN_SR));
-        q->df[k] = fm_expf(-6.9f / (tn * 0.16f * EN_SR));
+        q->ds[k] = -9.9548f / (tn * EN_SR);      /* (log2 of each sample's decay: -60 dB in tn) */
+        q->df[k] = -9.9548f / (tn * 0.16f * EN_SR);
         sum += a;
     }
     for (k = 0; k < PN_N; k++) {                 /* the strike's level: vel, whatever the hardness */
@@ -1786,7 +1786,8 @@ static void drain(void)
 /* the guard (v2.1): only against a real risk of an xrun. The device times its render (en_ticks: TIMER4, 24 MHz, the
  * block's real time the budget). When the render's load, smoothed as the platform's (16 blocks), passes 88 %, or one
  * block alone passes 95 %, the least audible of v2's costs is set aside, one at a time (one a block at most): 1 Air,
- * 2 Crush's sample hold, 3 new cuts (and the cut buffer's recording), 4 the bass's Grain and Drive. Under 75 % for 2 s
+ * 2 Crush's sample hold, 3 new cuts (and the cut buffer's recording), 4 the bass's Grain and Drive (v2.3: 1 also the
+ * pad's flares' tamer, 2 also the piano's two upper partials and second string). Under 75 % for 2 s
  * the last comes back. What the player is turning (the master, the DJ filter, Wash, LIVE) is never touched, nor the
  * eras' sound; the header shows a small mark while anything is set aside. 0: no guard */
 #ifndef HL_GUARD
@@ -1852,7 +1853,8 @@ static void pad_bus(uint32_t n)
     uint32_t j;
     const int pcut = pad_cut_g != 1.0f || pad_cut_t != 1.0f;
     float tk = tm_k, tk_d = 0.0f, tm_sb = 0.0f, tm_st = 0.0f;
-    if (!HL_V22) {   /* the band's share, from the chunk before: the next amount, reached across this chunk */
+    const int tame = !HL_V22 && guard < 1;      /* (the guard's first step sets it aside: v2.3) */
+    if (tame) {   /* the band's share, from the chunk before: the next amount, reached across this chunk */
         const float share = tm_eb / (tm_et + 1e-12f);
         float kt = 0.0f;
         if (share > 1e-4f && tm_avg > 0.0f) {
@@ -1928,7 +1930,7 @@ static void pad_bus(uint32_t n)
             l *= pad_cut_g;
             r *= pad_cut_g;
         }
-        if (!HL_V22) {                           /* the resonances tamed: the band out, by tm_k (gliding) */
+        if (tame) {                              /* the resonances tamed: the band out, by tm_k (gliding) */
             float x[2] = {l, r};
             float m = l + r, d = m;
             for (s = 0; s < 2; s++) {            /* the measure: two high-passes in a row, on the sum */
@@ -1955,7 +1957,7 @@ static void pad_bus(uint32_t n)
     }
     if (pcut && pad_cut_t == 1.0f && pad_cut_g > 0.999f)
         pad_cut_g = 1.0f;
-    if (!HL_V22) {
+    if (tame) {
         const float mb = tm_sb / (float)(n ? n : 1u), mt = tm_st / (float)(n ? n : 1u);
         const float ka = fm_minf((float)n / (0.005f * EN_SR), 1.0f), kr = fm_minf((float)n / (0.06f * EN_SR), 1.0f);
         tm_eb += (mb - tm_eb) * (mb > tm_eb ? ka : kr);
@@ -2221,30 +2223,54 @@ static void render_bells(uint32_t n)
             v->wait = 0;
         }
         if (v->voice != EN_BV_BELLS) {           /* (v2.3) a piano's strings and hammer */
+            /* each partial's level drawn as a line across the chunk (its two stages worked out at the chunk's ends: at
+             * most 5.8 ms, against a fast stage of 0.1 s and more), a partial faded out skipped, the hammer only while
+             * it sounds; the guard (its 2nd step on) keeps two partials and no second string */
             pn_t *q = &pn[i];
             const float gp = g * PN_GAIN * (v->voice == EN_BV_FELT ? 0.92f : 1.0f);
-            float e0 = 0.0f;
+            const uint32_t nn = n - j;
+            const int maxk = guard >= 2 ? 2 : PN_N, two = guard < 2;
+            float e[PN_N], de[PN_N], ph[PN_N], inc[PN_N], e2 = q->af[0] + q->as[0], de2, e0;
+            int ka[PN_N], na = 0, k, ham = q->hn > 1e-5f;
+            for (k = 0; k < PN_N; k++) {
+                const float es = q->af[k] + q->as[k];
+                q->af[k] *= fm_exp2f((float)nn * q->df[k]);
+                q->as[k] *= fm_exp2f((float)nn * q->ds[k]);
+                if (k >= maxk || (k && es < 2e-5f))
+                    continue;                    /* (faded out, or the guard's: its phase need not move) */
+                e[na] = es;
+                de[na] = (q->af[k] + q->as[k] - es) / (float)nn;
+                ph[na] = q->ph[k];
+                inc[na] = q->inc[k];
+                ka[na++] = k;
+            }
+            e0 = q->af[0] + q->as[0];
+            de2 = (e0 - e2) / (float)nn;
+            if (!ham)
+                q->hn = 0.0f;
             for (; j < n; j++) {
-                float x = 0.0f, h;
-                int k;
-                for (k = 0; k < PN_N; k++) {
-                    const float e = q->af[k] + q->as[k];
-                    x += sine(q->ph[k]) * e;
-                    q->ph[k] += q->inc[k];
-                    if (q->ph[k] >= 1.0f)
-                        q->ph[k] -= 1.0f;
-                    q->af[k] *= q->df[k];
-                    q->as[k] *= q->ds[k];
+                float x = 0.0f, h = 0.0f;
+                int a;
+                for (a = 0; a < na; a++) {
+                    x += sine(ph[a]) * e[a];
+                    ph[a] += inc[a];
+                    if (ph[a] >= 1.0f)
+                        ph[a] -= 1.0f;
+                    e[a] += de[a];
                 }
-                e0 = q->af[0] + q->as[0];
-                x += 0.35f * sine(q->ph2) * e0;
-                q->ph2 += q->inc2;
-                if (q->ph2 >= 1.0f)
-                    q->ph2 -= 1.0f;
-                noise = noise * 1664525u + 1013904223u;
-                q->hz += q->hk * ((float)(int32_t)noise * (1.0f / 2147483648.0f) - q->hz);
-                h = q->hz * q->hn;
-                q->hn *= q->hd;
+                if (two) {
+                    x += 0.35f * sine(q->ph2) * e2;
+                    q->ph2 += q->inc2;
+                    if (q->ph2 >= 1.0f)
+                        q->ph2 -= 1.0f;
+                }
+                e2 += de2;
+                if (ham) {
+                    noise = noise * 1664525u + 1013904223u;
+                    q->hz += q->hk * ((float)(int32_t)noise * (1.0f / 2147483648.0f) - q->hz);
+                    h = q->hz * q->hn;
+                    q->hn *= q->hd;
+                }
                 x = (x * att + h) * gp;
                 mixl[j] += x * v->gl;
                 mixr[j] += x * v->gr;
@@ -2252,11 +2278,13 @@ static void render_bells(uint32_t n)
                 esend[j] += x * 0.85f;
                 att += (1.0f - att) * q->ar;
             }
+            for (k = 0; k < na; k++)
+                q->ph[ka[k]] = ph[k];
             v->att = att;
             v->amp = e0 + q->hn;                 /* (the meters, and the quietest voice taken first) */
             q->hz = fm_flush(q->hz);
-            for (j = 0; j < PN_N; j++)
-                q->af[j] = fm_flush(q->af[j]);
+            for (k = 0; k < PN_N; k++)
+                q->af[k] = fm_flush(q->af[k]), q->as[k] = fm_flush(q->as[k]);
             if (e0 + q->as[1] + q->as[2] < 0.0006f && q->hn < 0.0006f) {   /* -64 dB: the voice is free again */
                 v->on = 0;
                 midi(0x81, v->note, 0);
