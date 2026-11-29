@@ -586,8 +586,8 @@ static void draw_visuals(void)
         else
             gcol[0] = mix(K_DIM, K_TEXT, b), gcol[1] = K_ACC, gcol[2] = K_BASS;
     }
-    g_glow = (uint8_t)(era == 1);
-    g_bold = (uint8_t)(era >= 2);                /* the flat style's weight (After Dark keeps its hairlines; Long Glow's
+    g_glow = (uint8_t)(era == 1 && gv.lod > -3); /* (deep in the detail given up: the halo and the weight go too) */
+    g_bold = (uint8_t)(era >= 2 && gv.lod > -3);                /* the flat style's weight (After Dark keeps its hairlines; Long Glow's
                                                   * halo is its weight: both would cost a frame rate under 24 there) */
     g_mirror = (uint8_t)(era == 2 && gv.fam != G_KALEIDO && gv.fam != G_TUNNEL && gv.fam != G_KOCH &&
                          gv.fam != G_DIALS);   /* (those are symmetric already, or would collide) */
