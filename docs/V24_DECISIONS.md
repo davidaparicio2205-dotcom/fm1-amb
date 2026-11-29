@@ -106,22 +106,21 @@ the sound least and carries the least risk.
 16. **"The record and a copy of the DJ indicator on FX's page 2, not on Live's."** In the code and the simulator, v2.3's
     FX B (the Master) drew its filters' curve and Live (C) the record. What the Master did draw was a **reading of the
     DJ filter** ("DJ LP 30") whenever it was moved: that copy is gone.
-17. **Then the player's photo of the FM-1 settled it:** the record on Live (C) was the page they meant, and they asked
-    for the record **on the page where Slow is turned** (the Master, B: Slow, Repeat, Res, Drive), and the Master's
-    curve adapted onto Live in its place. So, swapped:
+17. **Then the player settled it, from the FM-1:** first (with a photo of Live) the record on the page where Slow is
+    turned, the Master, and Live with the Master's curve; then, the same evening, **the record on both pages, and the
+    DJ filter small, only on its own page (Live)**. So:
     - **FX B, the Master: the record.** It turns with the sound, the Slow knob brakes it (to a crawl at its top), the
       Repeat knob lights its slice and jumps it back at every pass, Wash hazes it. Beside it: the four knobs' values,
-      what plays (a repeat, Slow), the speed heard, the drive as a bar.
-    - **FX C, Live: the filters' curve, large** (the DJ filter moves them), and under it the keys' map (the keys held
-      lit), what plays and the speed, and **the DJ filter's bar, larger** than v2.3's curve in its knob's cell (which
-      it replaces): LP at the left and HP at the right, lit in the knob's (the era's) colour on the side it cuts, the
-      value between them, a 5 px bar from the middle as far as it is turned.
-    - Every knob and key as before: only what is drawn moved.
-    - The record reacts to what reaches it from the Master (Slow, Repeat, Wash) and to LIVE's keys while they play
-      (they let go when Live is left, as always).
-18. **The record on the Master alone, the curve and the DJ bar on Live alone** (`drawn_scene`, `drawn_dj`, read by the
-    scenario `fxlayers.amb` on every FX layer and on the other pages: the Garden, the Mixer, the EQ, the drum texture,
-    the drum EQ, Setup, Visuals).
+      what plays (a repeat, Slow), the speed heard, the drive as a bar. No DJ filter here.
+    - **FX C, Live: the record too**, as v2.3's (it reacts to every key: Slow, the repeats, Reverse, Gate, Crush,
+      Pitch, Wash), the keys' map, what plays and the speed, and **the DJ filter small** under them, in place of
+      v2.3's curve in its knob's cell: LP at the left and HP at the right, lit in the knob's (the era's) colour on the
+      side it cuts, the value between them, a 5 px bar from the middle as far as it is turned.
+    - The Master's curve (v2.3's FX B) is gone: the record took its place.
+    - Every knob and key as before: only what is drawn changed.
+18. **The record on the Master and Live alone, the DJ filter's bar on Live alone** (`drawn_scene`, `drawn_dj`, read by
+    the scenario `fxlayers.amb` on every FX layer and on the other pages: the Garden, the Mixer, the EQ, the drum
+    texture, the drum EQ, Setup, Visuals).
 
 ## 5. The FM-1, the limits
 

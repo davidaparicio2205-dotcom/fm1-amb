@@ -33,7 +33,7 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "liveheld"))           /* LIVE's keys held, as the UI keeps them */
         g = lv.n;
     else if (!strcmp(what, "scene"))              /* v2.4: what the main band drew last (modules.c SCN_*: 1 a page's own,
-                                                   * 2 the filters' curve (Live's), 3 the record (the Master's), 4 an EQ, 5 the Mixer, 6 a texture) */
+                                                   * 3 the record (the Master's and Live's), 4 an EQ, 5 the Mixer, 6 a texture) */
         g = drawn_scene;
     else if (!strcmp(what, "djbar"))              /* v2.4: the DJ filter's bar was in it (Live's alone) */
         g = drawn_dj;
