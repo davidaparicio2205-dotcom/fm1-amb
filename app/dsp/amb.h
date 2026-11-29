@@ -107,6 +107,9 @@ void en_live_key(int act);
 void en_live_keys(int act, int slow);
 extern volatile uint8_t en_slow;               /* Slow's key held: 0, 1, 2 fast */
 extern volatile float en_rep_ph;               /* where in its slice the repeat plays, 0..1 (0: none) */
+extern volatile uint8_t en_rep_st;             /* the repeat: 0 idle, 1 armed (waiting for the grid), 2 recording, 3 looping */
+extern volatile float en_rep_speed;            /* its reading's speed, signed: -1 reversed, down to 0.5 the pitch key */
+extern volatile float en_gate_g;               /* the gate key's gain now, 0..1 */
 enum { EN_LA_MIX, EN_LA_DECAY };
 void en_live_amt(int which, int v);
 extern volatile int8_t en_live_act;             /* the action playing now (EN_LK_NONE: none) */

@@ -1,0 +1,59 @@
+# v2.3, Live's record: it turns as the sound does; a repeat lights its slice and jumps back; Slow brakes it; Reverse,
+# Gate, Crush and Wash on it; the DJ filter small in its knob's cell. Captures for the report (V23_REPORT.md)
+wait 2000
+tap FX
+tap FX
+tap FX
+expect view 14
+wait 600
+shot vinyl_normal.png
+# a 1/4 repeat looping (the grid, then a slice recorded, then its passes)
+key w0 down
+wait 2600
+expect liveact 0
+shot vinyl_repeat.png
+wait 300
+shot vinyl_repeat2.png
+key w0 up
+wait 400
+# Slow: the record brakes
+key w5 down
+wait 900
+expect liveslow 1
+shot vinyl_slow.png
+key w5 up
+wait 500
+# a 1/8 repeat with Slow over it
+key w1 down
+wait 1800
+key w5 down
+wait 500
+shot vinyl_repeat_slow.png
+key w5 up
+key w1 up
+wait 400
+# Reverse, Gate, Crush (the black keys)
+key b0 down
+wait 2200
+shot vinyl_reverse.png
+key b0 up
+key b4 down
+wait 700
+shot vinyl_gate.png
+key b4 up
+key b3 down
+wait 1800
+shot vinyl_crush.png
+key b3 up
+# Wash, and the DJ filter both ways
+spin K3 60
+wait 400
+shot vinyl_wash.png
+spin K3 -60
+spin K4 -35
+wait 600
+shot vinyl_dj_lp.png
+spin K4 70
+wait 600
+shot vinyl_dj_hp.png
+spin K4 -35

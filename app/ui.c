@@ -1165,12 +1165,41 @@ static void draw_main(void)
  * it a cell a knob: its name, a ring (or pips, for a switch of a few positions), the value. The
  * knob being turned is drawn on a tint. Only redrawn when what it shows changes (the rings cost a
  * square root and an arctangent per pixel). */
+/* v2.3, the DJ filter small, in its knob's cell: the response of the master's two filters as they are now, 20 Hz ..
+ * 20 kHz across, 0 to -24 dB down 8 px: the cut on the left (the low-pass) or the right (the high-pass), live */
+static void dj_mini(int32_t x0, int32_t y0, int32_t w, float hp, float lp, uint16_t c)
+{
+    int32_t i, py = -1;
+    cv_rect(x0, y0, w, 1, mix(K_BG, K_LINE, 8));
+    for (i = 0; i < w; i++) {
+        float f = 20.0f * fm_exp2f((float)i * (9.9658f / (float)(w - 1))), db = 0.0f;
+        int32_t y;
+        if (hp > 0.0f && f < hp)
+            db -= 12.0f * fm_log2f(hp / f);      /* (as heard: 12 dB an octave) */
+        if (lp > 0.0f && f > lp)
+            db -= 12.0f * fm_log2f(f / lp);
+        y = y0 + (int32_t)(fm_clampf(-db, 0.0f, 24.0f) * (8.0f / 24.0f));
+        if (py >= 0)
+            cv_line(x0 + i - 1, py, x0 + i, y, c);
+        py = y;
+    }
+}
 static void draw_knobs(void)
 {
     uint32_t h = hash(hash(2166136261u, ui.view | (uint32_t)ui.touched << 8), vis.sig), i;
     int now_touch = plat_ms() < ui.touch_until;
-    for (i = 0; i < 4; i++)
+    float dj_hp = 0.0f, dj_lp = 0.0f, dj_q = 0.0f;
+    int dj = -1;
+    for (i = 0; i < 4; i++) {
         h = hash(h, (uint32_t)knob_get(VIEW_KNOB[ui.view][i]));
+        if (VIEW_KNOB[ui.view][i] == P_DJF)
+            dj = (int)i;
+    }
+    if (dj >= 0) {                               /* v2.3: the DJ filter's cell shows it as it glides */
+        en_master_state(&dj_hp, &dj_lp, &dj_q);
+        h = hash(h, (uint32_t)(dj_hp > 0.0f ? 1.0f + 8.0f * fm_log2f(dj_hp) : 0.0f) |
+                        (uint32_t)(dj_lp > 0.0f ? 1.0f + 8.0f * fm_log2f(dj_lp) : 0.0f) << 12);
+    }
     h = hash(h, (uint32_t)now_touch);
     if (h == ui.sig[2])
         return;
@@ -1201,6 +1230,8 @@ static void draw_knobs(void)
         else
             cv_text(x + 5, 20, &FONT_B, u, hot ? K_ACC : K_TEXT);
         cv_rect(bx, by, bw, 4, mix(K_BG, c, 4));
+        if ((int)i == dj)
+            dj_mini(bx, 36, bw, dj_hp, dj_lp, c);
         if (k == K_CPU || hi <= lo)
             continue;
         if (hi - lo < 6) {                       /* a switch: its positions as steps */

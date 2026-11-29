@@ -2942,8 +2942,8 @@ static struct {
 /* the key held (v2.1): it plays what P_REPEAT plays from a knob, with its variants. v2.3: Slow is held apart (its two
  * keys), so it plays over whatever else is held */
 volatile int8_t en_live_act = EN_LK_NONE;
-volatile uint8_t en_slow;
-volatile float en_rep_ph;
+volatile uint8_t en_slow, en_rep_st;
+volatile float en_rep_ph, en_rep_speed = 1.0f, en_gate_g = 1.0f;
 static int8_t lk = EN_LK_NONE;
 static uint8_t slow_key;                         /* 0 none, 1 Slow, 2 Slow fast (the keys) */
 static uint8_t gate_on, gate_shut;              /* the rhythmic gate (a key's): the output cut on every other 32nd */
@@ -3101,6 +3101,9 @@ static void live_chunk(uint32_t n)               /* once a chunk: who has the ta
     if (lk == EN_LK_PITCH && rep.st == REP_LOOP)    /* the pitch key: the repeat glides down an octave (0.6 s) */
         rep.pitch += (0.5f - rep.pitch) * fm_minf((float)n * (1.0f / (0.6f * EN_SR)), 1.0f);
     en_rep_ph = rep.st == REP_LOOP && rep.len > 0.0f ? rep.pos / rep.len : 0.0f;
+    en_rep_st = rep.st;
+    en_rep_speed = rep.st == REP_LOOP ? (rep.rev ? -rep.pitch : rep.pitch) : 1.0f;
+    en_gate_g = gate_g;
 }
 
 #define XF (1.0f / (0.003f * EN_SR))             /* a crossfade's step: 3 ms */
