@@ -1,5 +1,5 @@
-# v2.3, Live's record: it turns as the sound does; a repeat lights its slice and jumps back; Slow brakes it; Reverse,
-# Gate, Crush and Wash on it; the DJ filter small in its knob's cell. Captures for the report (V23_REPORT.md)
+# v2.3, Live's keys in turn, captured (V23_REPORT.md). v2.4: the record is the Master's (FX B, tests/scenarios/
+# fxlayers.amb); these captures are Live's page as it is now (the filters' curve, the keys held, the DJ filter's bar)
 wait 2000
 tap FX
 tap FX
