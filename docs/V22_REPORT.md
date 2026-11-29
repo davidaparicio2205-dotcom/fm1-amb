@@ -36,7 +36,7 @@ Both packages are built by CI from `main` after the v2.2 merge, and are that run
 - HOME + SELECT: the tempo.
 - A button held: its card.
 - SAVE held: the piece's recipe, and Live to neutral.
-- OCT− + OCT+ for 5 s: update mode.
+- REC held at power-on: the chip's update mode (`base/device/main_fm1.c:1315`). See "Update mode" below.
 - Live on the keys.
 
 ## The EQ
@@ -145,9 +145,21 @@ No crash was recorded in any of these.
 
 | | Value |
 |---|---|
-| RAM `.data+.bss` | 95 288 B of 98 304 (3 016 free; v2.1: 94 900) |
+| RAM `.data+.bss` | 95 304 B of 98 304 (3 000 free; v2.1: 94 900) |
 | Pool | 332 208 B (unchanged) |
-| Image | 195 956 B of 581 564 |
+| Image | 196 068 B of 581 564 |
+
+## Update mode: a correction
+
+The help cards of OCT− and OCT+, and the README, say "OCT− + OCT+, 5 s: update mode". They come from AMB-1, and this
+fm1-base has no such gesture while running: no code for it in `base/device` or `base/bsp`. Held 6 s on an FM-1 through
+the remote, it did nothing.
+
+What fm1-base does:
+- **REC held at power-on:** the chip's update mode (`base/device/main_fm1.c:1315`).
+- **OCT− + OCT+ held at power-on:** the panel's calibration (`main_fm1.c:1313`).
+
+The cards' text was not changed in v2.2: it is left for you to decide.
 
 ## USB (summary of USB_FUTURE.md)
 
@@ -175,5 +187,6 @@ Install **halflight-diag.fwsc** first.
    Complexity to 100 too.
 5. **Saving and restarting.** The Visuals' knobs and the EQ are kept, the pieces as you left them.
 6. **The migration.** Your v2.1 pieces came through (checked on yours: Glass Choir, G Mixolydian, tempo 72).
-7. **Update mode.** Hold OCT− + OCT+ for 5 s: update mode, and the installer reaches it.
+7. **Update mode.** Hold REC while switching on: the chip's update mode, which the installer reaches. (The installer
+   also reaches the running firmware directly over USB: every install of v2.2 went that way.)
 8. **Then the normal build:** install halflight.fwsc, the same, without the diagnostics.
