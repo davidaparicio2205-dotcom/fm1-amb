@@ -131,6 +131,7 @@ static double band_db(double lo, double hi, double tot)
 
 int main(int argc, char **argv)
 {
+    uint32_t drum_mute = 0;                       /* (v2.4.2: --mute-drum) */
     int piece, mode = -1, solo = -1, i, master = 1024, a, nset = 0, set_p[16], set_v[16], nat = 0, at_p[256], at_v[256];
     long at_f[256];
     int neq = 0, eq_b[4], eq_g[4], eq_f[4], nw = 0, cur_key = EN_LK_NONE, cur_slow = 0;
@@ -200,6 +201,8 @@ int main(int argc, char **argv)
                 eq_g[neq] = atoi(c + 1);
                 eq_f[neq++] = atoi(e + 1);
             }
+        } else if (!strcmp(argv[a], "--mute-drum") && a + 1 < argc) {   /* v2.4.2: --mute-drum MASK (0 kick, 1, 2) */
+            drum_mute = (uint32_t)atoi(argv[++a]);
         } else if (!strcmp(argv[a], "--solo") && a + 1 < argc) {
             const char *s = argv[++a];
             for (i = 0; i < 4; i++)
@@ -238,6 +241,7 @@ int main(int argc, char **argv)
     en_regrow();
     en_play(1);
     memset(&en_host, 0, sizeof en_host);
+    en_host.drum_mute = drum_mute;
     en_host.fake_load = fake;
 
     if (wav && (wf = fopen(wav, "wb")) != 0) {   /* a 16-bit stereo WAV (the header's sizes filled in at the end) */

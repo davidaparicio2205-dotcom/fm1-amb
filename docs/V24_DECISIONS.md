@@ -160,3 +160,33 @@ the sound least and carries the least risk.
     (`hl_diag.save_xruns`, and Setup's foot says "xruns N and M saving"), so the music's own count stays honest: 0.
 26. **Tests:** `amb_test` (held at silence within 30 ms, a piece's duck under it doesn't let it up, back after), the
     scenario `savequiet.amb` (held, saved, kept over a restart, twice in a row, SAVE held still the recipe).
+
+## v2.4.2: the kick heard (asked after v2.4.1)
+
+27. **"The kick barely sounds in any pattern, even with Kick at its top"** (on headphones). The kick was v2.2's, sample
+    for sample (checked), and nothing of v2.4 touches it: the drum EQ barely on and off give the same, and the EQs'
+    protection never acts at these levels (the peak before the limiter 0.68, its line 0.85). Two things explain it:
+    - **The Kick knob is its shape, not its level** (longer and deeper, or shorter and higher): turning it up makes the
+      kick lower and longer, if anything less present. The MANUAL now says so.
+    - **v2.2's kick is a pure sine falling to the root, with 0.4 of its second harmonic and no attack:** round and soft
+      next to the pad.
+28. **The player chose "more attack", not deeper, and asked to look into what drums sound good on the FM-1**, keeping
+    the kit's character. What the sources agree on: a synthesized kick has a body, a pitch sweep and a transient;
+    on small speakers it is heard through its harmonics, which a little saturation adds; an 808 or 909 snare is tone
+    plus noise with their own envelopes; kick and snare usually sit about equally prominent. Then each voice alone was
+    measured against the mix (render.c `--mute-drum`; LUFS, Night Bus): the mix −29.0, v2.2's kick −37.7, snare −43.3,
+    hats −61.4. So the snare sat ~6 dB under the kick and the hats ~30 dB under the mix, close to unheard. The kit keeps
+    its sounds (the falling sine, the 808-like hats, the snare's tone and noise, the room); only their weight changes:
+    - **the kick:** a click at its start (noise with its low part taken away, rising in 0.5 ms, gone in 3 ms, 0.35 of
+      the hit; its own random sequence, so the hats stay as they were), its second harmonic 0.7 (v2.2's 0.4; 0.8 lifted
+      Static Folk's measured kick to 87 Hz, past ERA_BIBLE's 40–65 Hz), its peaks rounded a little (a cubic soft clip
+      at 0.85: odd harmonics at 150–250 Hz), and the whole kick +3 dB in its body (+5 dB of gain, 2 of them for what
+      the soft clip takes);
+    - **the snare +4 dB, both hats +8 dB.**
+    Now (Night Bus): kick −32.9, snare −39.3, hats −53.4, the drums −35.8 against the mix's −29.2. In the mix 0.5 to 0.9
+    LUFS more where there are drums; the limiter clear (at most 0.005 % at the master's top); every ERA_BIBLE target
+    met. `HL_V22` switches it all off, so the null test still proves everything else v2.2's, the drums included.
+29. **Tests:** `tests/host/kick_test.sh` (in `run_tests.sh`), against v2.2's: the kick's body +3.2 dB, 100 to 160 Hz
+    +3.5 to +4.4 dB, its click +21.8 dB at 4 kHz in Monochrome (no hats there); the snare alone +4.0 dB, the hats alone
+    +8.0 dB; the limiter clear in the mix. The transitions test excuses at PLAY again a blow the drums alone make at the
+    same moment (the first kick lands on silence there, and its new attack crossed the click detector's line).

@@ -425,6 +425,26 @@ volatile float en_pad_amp[EN_NPAD];
 #ifdef EN_HOST
 en_host_stats_t en_host;
 #endif
+#ifndef HL_V22                                   /* the null test's switch: v2.3's and v2.4's chosen sound changes off */
+#define HL_V22 0
+#endif
+#define KICK_GAIN (1.25f * 1.4125f * 1.2589f)    /* (v2.2's 1.25, +3 dB; and +2 dB for what the soft clip takes) */
+#define KICK_H2 0.7f                             /* (v2.2's 0.4; 0.8 lifted Static Folk's kick to 87 Hz) */
+#define KICK_CLICK 0.35f                         /* the click's level, a full-strength hit */
+#define KICK_CLICK_DEC 0.99247f                  /* exp(-1 / (3 ms)) a sample */
+/* v2.4.2, the kit's balance (measured, each voice alone against the mix, LUFS: v2.2's snare sat ~10 dB under the kick,
+ * its hats ~30 dB under the mix, close to unheard; kick and snare are usually about as prominent as each other): the
+ * kick's peaks rounded a little (a cubic soft clip: odd harmonics, what a small speaker and the ear take as the kick),
+ * the snare 4 dB up, both hats 8 dB up. HL_V22: v2.2's */
+#if HL_V22
+#define KICK_SAT 1.0f
+#define SNARE_UP 1.0f
+#define HAT_UP 1.0f
+#else
+#define KICK_SAT 0.85f
+#define SNARE_UP 1.585f
+#define HAT_UP 2.512f
+#endif
 static int16_t par[P_NPARAMS];
 int en_get(int p) { return p >= 0 && p < P_NPARAMS ? par[p] : 0; }   /* v2.4: the engine's own (the diagnostics) */
 static uint32_t pool = 0xAADu;                  /* Ionian until told */
@@ -1093,12 +1113,20 @@ static int kick_note(void)
 static void drum_fire(int d, float vel)
 {
     drum_t *v = &drum[d];
+#ifdef EN_HOST
+    if (en_host.drum_mute >> d & 1u)
+        return;                                  /* (the host's: a voice measured apart) */
+#endif
     v->on = 1;
     v->amp = vel;
     v->att = 0.0f;
     switch (d) {
     case 0: {                                   /* thump: the piece's root, low, falling into place */
         float f = mtof((float)kick_note());
+#if !HL_V22
+        v->idx = KICK_CLICK * vel;               /* (v2.4.2: its click, rising from nothing) */
+        v->x2 = 0.0f;
+#endif
         v->note = DRUM_GM[0];
         if (par[P_KICK])                         /* Kick: longer and deeper (+), shorter and higher (-): 3 semitones */
             f *= fm_exp2f(-(float)par[P_KICK] * 0.005f);
@@ -1841,9 +1869,6 @@ static float ph_z[2][4], ph_fb[2], ph_lfo;
  * subtracting part of a band-pass at 2.6 kHz (Q 0.6) from each side. Below, nothing changes; nor for a band too quiet
  * to hear (under -40 dB of the pad). HL_V22: the null test's switch, v2.3's chosen change to the
  * sound off (this; v2.4 took the drums' weight back out) */
-#ifndef HL_V22
-#define HL_V22 0
-#endif
 #ifndef TAME_OVER
 #define TAME_OVER 3.0f                           /* dB over the band's own 30 s */
 #endif
@@ -2377,7 +2402,10 @@ static void render_hat(drum_t *v, uint32_t n, float g, float pl, float pr)
 }
 
 /* (v2.3 made the drums deeper, the kick's fundamental and the snare's body up; v2.4 puts them back as v2.2's, the
- * player's choice: the drum EQ is the way to deepen them, docs/V24_DECISIONS.md) */
+ * player's choice: the drum EQ is the way to deepen them, docs/V24_DECISIONS.md)
+ * v2.4.2, the kick heard (the player, on headphones: "the kick barely sounds in any pattern"): not deeper, more attack.
+ * A click at its start (noise, its low part taken away, ~3 ms), its second harmonic twice v2.2's (80..130 Hz: what the
+ * ear and a small speaker take as the kick), and the whole kick 3 dB up. HL_V22: v2.2's, sample for sample */
 static void render_snare(drum_t *v, uint32_t n, float g, float pl, float pr)
 {
     uint32_t j;
@@ -2492,9 +2520,27 @@ static void render_drums(uint32_t n)
     v = &drum[0];                                /* thump: a sine falling to its note */
     if (v->on) {
         float ph = v->ph, inc = v->inc, amp = v->amp, att = v->att;
+#if !HL_V22
+        float ck = v->idx, cl = v->x1, ca = v->x2;   /* v2.4.2: the click's level, its noise's low part, its rise */
+        uint32_t cn = v->mph[0];
+#endif
         for (j = 0; j < n; j++) {
+#if HL_V22
             float x = (sine(ph) + 0.4f * sine(ph * 2.0f)) * amp * att * g * 1.25f;   /* the second harmonic carries it on small
                                                   * speakers */
+#else
+            float x = softclip(KICK_SAT * (sine(ph) + KICK_H2 * sine(ph * 2.0f))) * (1.0f / KICK_SAT) * amp * att * g *
+                      KICK_GAIN;                 /* (its peaks rounded: odd harmonics, 150..250 Hz, what is heard) */
+            if (ck > 1e-4f) {                    /* the click: noise, its low part taken away, gone in ~3 ms */
+                float z;
+                cn = cn * 1664525u + 1013904223u;
+                z = (float)(int32_t)cn * (1.0f / 2147483648.0f);
+                cl += 0.3f * (z - cl);
+                ca += (1.0f - ca) * 0.1f;        /* (rising in ~0.5 ms: an attack, not a step) */
+                x += (z - cl) * ck * ca * g;
+                ck *= KICK_CLICK_DEC;
+            }
+#endif
             dbl[j] += x;
             dbr[j] += x;
             rsend[j] += x * 0.1f;
@@ -2509,13 +2555,19 @@ static void render_drums(uint32_t n)
         v->inc = inc;
         v->amp = amp;
         v->att = att;
+#if !HL_V22
+        v->idx = ck;
+        v->x1 = fm_flush(cl);
+        v->x2 = ca;
+        v->mph[0] = cn;
+#endif
         v->on = amp > 0.0005f;
     }
-    render_hat(&drum[1], n, g * 0.2f, 0.6f, 1.0f);    /* closed: a little right */
+    render_hat(&drum[1], n, g * 0.2f * HAT_UP, 0.6f, 1.0f);    /* closed: a little right */
     if (drum[2].snare)
-        render_snare(&drum[2], n, g * 0.9f, 0.8f, 0.8f);   /* snare: in the middle */
+        render_snare(&drum[2], n, g * 0.9f * SNARE_UP, 0.8f, 0.8f);   /* snare: in the middle */
     else
-        render_hat(&drum[2], n, g * 0.14f, 1.0f, 0.7f);   /* open: a little left */
+        render_hat(&drum[2], n, g * 0.14f * HAT_UP, 1.0f, 0.7f);   /* open: a little left */
     if (drep)
         drums_repeat(n);                         /* the drums' bus recorded, or replaced by its loop */
     if (dq)

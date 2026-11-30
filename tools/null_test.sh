@@ -4,8 +4,9 @@
 # The null test: this engine at rest renders every piece sample for sample as the engine of REF did, the same seed, the
 # same compiler. REF backup-v2 (v2): at the recipes, and with the cuts off. REF backup-eras (before v2): this side's
 # cuts off (the eras had none). This side is built with HL_V22=1: v2.3's chosen change to the sound (the pad's flares
-# tamed, docs/V23_DECISIONS.md) off, so the rest is proved unchanged. (v2.4) And the drums alone, the drum EQ flat, as
-# this side is built for the FM-1 (no switch): v2.2's, sample for sample.
+# tamed, docs/V23_DECISIONS.md; v2.4.2: the kick's attack and level) off, so the rest is proved unchanged. (v2.4) And
+# the drums alone, the drum EQ flat: v2.2's, sample for sample (the kick's change, with the switch, aside: it has its
+# own test, tests/host/kick_test.sh).
 #   tools/null_test.sh [REF] [SECONDS]
 set -eu
 cd "$(dirname "$0")/.."
@@ -22,7 +23,6 @@ FL="-O2 -ffp-contract=off -std=c99 -DEN_HOST -Ibase/include"
 $CC $FL -I"$T/ref/app/dsp" -o "$T/render_ref" "$T/ref/tests/host/render.c" "$T/ref/app/dsp/amb.c" -lm
 $CC $FL -DHL_V22=1 -Iapp/dsp -o "$T/render_v2" tests/host/render.c app/dsp/amb.c -lm   # (v2.3's chosen change to the
 # sound, the pad's flares tamed, off: everything else the same, sample for sample)
-$CC $FL -Iapp/dsp -o "$T/render_now" tests/host/render.c app/dsp/amb.c -lm   # (as built for the FM-1: the drums)
 fail=0
 # a REF that knows the era's cuts (v2 on): compared with its recipes as they are, and with the cuts off; one from
 # before them (the eras): with the cuts off on this side only
@@ -36,11 +36,7 @@ for m in $MODES; do
         drums) a="--solo pulse"; b="--solo pulse" ;;
         esac
         "$T/render_ref" $p "$SECS" --wav "$T/ref$p.wav" $a > /dev/null
-        if [ $m = drums ]; then
-            "$T/render_now" $p "$SECS" --wav "$T/v2$p.wav" $b > /dev/null
-        else
-            "$T/render_v2" $p "$SECS" --wav "$T/v2$p.wav" $b > /dev/null
-        fi
+        "$T/render_v2" $p "$SECS" --wav "$T/v2$p.wav" $b > /dev/null
         if cmp -s "$T/ref$p.wav" "$T/v2$p.wav"; then
             echo "  null  piece $p ($m): identical"
         else
