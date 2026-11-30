@@ -452,6 +452,11 @@ static int nsteps, steps[12];                   /* the scale */
 static int deg;                                 /* the chord's scale degree */
 static int chord_pcs[4], chord_nt;
 static float tunefac = 1.0f;
+/* v2.4.3: Slow on the Master's knob, part way, is the whole garden played slower (as a record on a slower turntable):
+ * its clock and every pitch together, so the pattern stays itself, never spliced (v2.1..v2.4.2 slowed the tape after
+ * the mix, which had to jump back to the live sound every second or two). 1 is as written, down to 0.5 (an octave);
+ * at 95 and over the tape's crawl takes over, as Live's Slow keys. */
+static float vsp = 1.0f;
 static uint32_t rng = 0x9E3779B9u;
 
 static uint32_t rnd(void)                       /* Marsaglia's xorshift (Xorshift RNGs, 2003): shifts 13, 17, 5 */
@@ -471,7 +476,7 @@ static void midi(uint32_t st, uint32_t d1, uint32_t d2)
         en_midi_out(st, d1, d2);
 }
 
-static float mtof(float n) { return 440.0f * tunefac * fm_exp2f((n - 69.0f) * (1.0f / 12.0f)); }
+static float mtof(float n) { return 440.0f * tunefac * vsp * fm_exp2f((n - 69.0f) * (1.0f / 12.0f)); }
 
 /* a sine table: 1024 points a turn, plus one */
 #define SN 1024
@@ -1235,6 +1240,9 @@ static void tick(void)
     }
     sixteenth++;
     en_bars = sixteenth;
+#ifdef EN_HOST
+    en_host.steps++;
+#endif
 }
 
 /* ------------------------------------------------- reverb: Dattorro's plate --- */
@@ -1482,7 +1490,7 @@ static inline void echoes(float in, float *el, float *er, float *xl, float *xr)
 static int pulse;
 static uint32_t ext_age;
 
-static void tempo_set(void) { step_len = EN_SR * 60.0f / ((float)par[P_TEMPO] * 4.0f); }
+static void tempo_set(void) { step_len = EN_SR * 60.0f / ((float)par[P_TEMPO] * 4.0f * vsp); }   /* (Slow's speed) */
 
 static void apply(int p, int v)
 {
@@ -2409,10 +2417,10 @@ static void render_hat(drum_t *v, uint32_t n, float g, float pl, float pr)
 static void render_snare(drum_t *v, uint32_t n, float g, float pl, float pr)
 {
     uint32_t j;
-    float x1, x2, amp, att, ph, sn_f = 0.35f, sn_t = 190.0f * (1.0f / EN_SR);
+    float x1, x2, amp, att, ph, sn_f = 0.35f, sn_t = 190.0f * vsp * (1.0f / EN_SR);   /* (its body slowed too) */
     if (par[P_SNARE]) {                          /* Snare: its band and its body, darker (-) or brighter (+) */
         sn_f = fm_clampf(0.35f * fm_exp2f((float)par[P_SNARE] * 0.02f), 0.12f, 0.75f);
-        sn_t = 190.0f * fm_exp2f((float)par[P_SNARE] * 0.01f) * (1.0f / EN_SR);
+        sn_t = 190.0f * vsp * fm_exp2f((float)par[P_SNARE] * 0.01f) * (1.0f / EN_SR);
     }
     if (!v->on)
         return;
@@ -2572,20 +2580,30 @@ static void render_drums(uint32_t n)
         drums_repeat(n);                         /* the drums' bus recorded, or replaced by its loop */
     if (dq)
         deq_bus(n);                              /* the drum EQ, before Crush */
-    if (crush) {                                 /* Crush: 16 bits down to 4, then the rate held down to an 8th */
-        static float hl, hr;
+    if (crush) {                                 /* Crush: fewer bits, then a lower rate */
+        static float hl, hr, sl, sr;
         static int hc;
-        const float c = (float)par[P_CRUSH] * 0.01f, q = fm_exp2f(15.0f - 11.0f * c), iq = 1.0f / q;
+        const float c = (float)par[P_CRUSH] * 0.01f;
+#if HL_V22                                       /* (v2.2..v2.4.2: 16 bits down to 4, the rate held down to an 8th) */
+        const float q = fm_exp2f(15.0f - 11.0f * c), iq = 1.0f / q, sk = 1.0f;
         const int hold = HL_CRUSH_SR && guard < 2 ? 1 + (int)(c * 7.0f) : 1;
+#else                                            /* v2.4.3, cleaner: down to 7 bits and a quarter of the rate (11 kHz),
+                                                  * the hold's steps rounded off above ~9 kHz */
+        const float q = fm_exp2f(15.0f - 8.0f * c), iq = 1.0f / q, sk = 0.72f;
+        const int hold = HL_CRUSH_SR && guard < 2 ? 1 + (int)(c * 3.0f) : 1;
+#endif
         for (j = 0; j < n; j++) {
             if (++hc >= hold) {
                 hc = 0;
                 hl = fm_floorf(padl[j] * q + 0.5f) * iq;
                 hr = fm_floorf(padr[j] * q + 0.5f) * iq;
             }
-            mixl[j] += hl;
-            mixr[j] += hr;
+            sl += (hl - sl) * sk;
+            sr += (hr - sr) * sk;
+            mixl[j] += sl;
+            mixr[j] += sr;
         }
+        sl = fm_flush(sl), sr = fm_flush(sr);
     } else if (drep || dq) {
         for (j = 0; j < n; j++) {
             mixl[j] += padl[j];
@@ -3135,7 +3153,19 @@ static void live_key(int act, int slow)          /* the key held (or EN_LK_NONE)
 }
 static void live_chunk(uint32_t n)               /* once a chunk: who has the tape, the states */
 {
-    const int want = lk >= 0 ? LK_SIZE[lk] : par[P_REPEAT], stop = slow_key ? 100 : par[P_TSTOP];
+    /* the tape's Slow: the keys, or the knob at 95 or more (a crawl); the knob part way slows the garden itself (vsp) */
+    const int want = lk >= 0 ? LK_SIZE[lk] : par[P_REPEAT], knob = par[P_TSTOP],
+              stop = slow_key ? 100 : knob >= 95 ? knob : 0;
+    {   /* the garden's speed: 2^(-knob/94), an octave at 94; at 95 and over the tape's crawl alone, as the keys (the
+         * garden back to 1 on the tape's own curve: as both glide 0.25 s, what is heard only ever slows); 0.25 s */
+        const float vt = knob > 0 && knob < 95 ? fm_exp2f(-(float)knob * (1.0f / 94.0f)) : 1.0f;
+        if (vsp != vt) {
+            vsp += (vt - vsp) * fm_minf((float)n / (0.25f * EN_SR), 1.0f);
+            if (fm_fabsf(vsp - vt) < 1e-4f)
+                vsp = vt;
+            tempo_set();
+        }
+    }
     tstop.fast = slow_key == 2;
     tstop.held = stop > 0;
     const int need_tape = stop > 0 || want == 1 || want == 2;
@@ -3175,7 +3205,7 @@ static void live_chunk(uint32_t n)               /* once a chunk: who has the ta
         rep.st = REP_ARMED;
         rep.size = (uint8_t)want;
         rep.rev = lk == EN_LK_REV;
-        rep.bits = lk == EN_LK_CRUSH ? 6 : 0;
+        rep.bits = lk == EN_LK_CRUSH ? (HL_V22 ? 6 : 8) : 0;   /* (v2.4.3: 8 bits, cleaner than v2.3's 6) */
         rep.drums = lk == EN_LK_DRUMS;
         rep.pitch = 1.0f;
     } else if (rep.st != REP_IDLE && (want != rep.size || rep.rev != (lk == EN_LK_REV) ||
@@ -3213,7 +3243,7 @@ static void live_chunk(uint32_t n)               /* once a chunk: who has the ta
         if (stop == 0 && tstop.mix <= 0.0f)
             tstop.on = 0, tstop.spd = 1.0f;
     }
-    en_tape_speed = tstop.on ? tstop.spd + (1.0f - tstop.spd) * (1.0f - tstop.mix) : 1.0f;   /* as heard */
+    en_tape_speed = vsp * (tstop.on ? tstop.spd + (1.0f - tstop.spd) * (1.0f - tstop.mix) : 1.0f);   /* as heard */
     if (lk == EN_LK_PITCH && rep.st == REP_LOOP)    /* the pitch key: the repeat glides down an octave (0.6 s) */
         rep.pitch += (0.5f - rep.pitch) * fm_minf((float)n * (1.0f / (0.6f * EN_SR)), 1.0f);
     en_rep_ph = rep.st == REP_LOOP && rep.len > 0.0f ? rep.pos / rep.len : 0.0f;

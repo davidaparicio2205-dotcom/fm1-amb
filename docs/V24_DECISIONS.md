@@ -190,3 +190,25 @@ the sound least and carries the least risk.
     +3.5 to +4.4 dB, its click +21.8 dB at 4 kHz in Monochrome (no hats there); the snare alone +4.0 dB, the hats alone
     +8.0 dB; the limiter clear in the mix. The transitions test excuses at PLAY again a blow the drums alone make at the
     same moment (the first kick lands on silence there, and its new attack crossed the click detector's line).
+
+## v2.4.3: Slow without odd repeats, the DJ filter's curve, Crush cleaner, the record at rest (asked after v2.4.2)
+
+30. **"When Slow is on, the pattern stops being the same: odd repeats, even with Cuts off."** The Master's Slow, part
+    way, slowed a tape after the mix (Slow's 0.45 s of it). A tape read slower than it's written falls behind, so
+    every second or two (0.45 s / (1 − speed)) it was spliced to the newest sound: the music jumped, and the pattern
+    came out reordered. No tape that fits the FM-1's RAM can avoid it. So, part way, Slow now slows **the garden
+    itself**: one speed (`vsp`, 1 down to 0.5) scales the clock (the sixteenth's length) and every pitch (`mtof`, and
+    the snare's body), gliding 0.25 s, as a record on a slower turntable. The pattern is the same, slower and deeper,
+    for as long as it is left there; the echo is no longer borrowed, and the cuts keep playing on the slowed grid.
+    The knob: 2^(−knob/94), an octave down at 94. At 95 and over, and on Live's Slow keys, the tape's crawl as before
+    (never a jump: it freezes), the garden back at its own speed on the tape's curve (both glide 0.25 s, so what is
+    heard only slows on the way: 0.5 → 0.49 → 0.41 → … the crawl). The envelopes, the reverb and the chord's drift keep their
+    own time (a sound slowed, not a clock stretched). At 0 `vsp` is exactly 1: nothing else changes, sample for sample.
+31. **The DJ filter on Live: the curve again,** as the player chose (v2.4's first drawing, in place of v2.4.2's
+    "LP · LP 30 · HP" words): the master filters' response as they glide, dropping on the side cut, and under it the
+    bar from the middle. Its value stays in its knob's cell above.
+32. **Crush "a little aggressive":** at its top 7 bits (was 4) and a quarter of the rate (11 kHz; was an eighth), the
+    hold's steps rounded off above ~9 kHz (a one-pole). Live's Crush key, 8 bits (was 6). `HL_V22` keeps the old.
+33. **The record stops at rest:** both records (the Master's, Live's) brake to a stop in 1.2 s when PLAY rests the
+    garden and spin up in 0.4 s when it grows; SPEED reads 0 % stopped. Shown again after a while, it is as it is
+    now (no brake replayed).

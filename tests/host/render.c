@@ -578,7 +578,7 @@ int main(int argc, char **argv)
             " \"bar_similarity\": %.4f, \"bars\": %d,\n"
             " \"cuts\": %u, \"cuts_off_grid\": %u, \"cuts_bar_repeat\": %.3f, \"cuts_set\": %d, \"guard_max\": %u,\n"
             " \"hf_share_med_db\": %.1f, \"hf_share_p99_db\": %.1f, \"hf_share_max_db\": %.1f,\n"
-            " \"clicks\": %ld, \"clicks_watch\": %ld, \"watch_step_max\": %.4f, \"tstop_jumps\": %u, \"rep_starts\": %u,\n"
+            " \"clicks\": %ld, \"clicks_watch\": %ld, \"watch_step_max\": %.4f, \"tstop_jumps\": %u, \"rep_starts\": %u, \"steps\": %u,\n"
             " \"click_at_s\": [%s],\n"
             " \"third_oct_hz0\": 31.25, \"third_oct_db\": [%s],\n"
             " \"engine_cpu_pct_host\": %.3f, \"wall_s\": %.2f}\n",
@@ -588,7 +588,7 @@ int main(int argc, char **argv)
             (double)en_host.sat / (double)(2 * done), en_host.nonfinite, en_host.denorm, cen,
             band_db(20, 45, tot), band_db(45, 250, tot), band_db(250, 2000, tot), band_db(2000, 6000, tot),
             band_db(6000, 16000, tot), fin(harsh_db), fin(harsh_rel), harsh_f, harsh_n, fin(kick_f), att_min, att_med, fin(sus_med),
-            rises, fin(bar_sim), nbars, en_host.cuts, en_host.cuts_off_grid, cut_rep, par[P_CUTS], en_host.guard_max, hfq[0], hfq[1], hfq[2], clicks, wclicks, wstep, en_host.tstop_jumps, en_host.rep_starts,
+            rises, fin(bar_sim), nbars, en_host.cuts, en_host.cuts_off_grid, cut_rep, par[P_CUTS], en_host.guard_max, hfq[0], hfq[1], hfq[2], clicks, wclicks, wstep, en_host.tstop_jumps, en_host.rep_starts, en_host.steps,
             cts, tob, 100.0 * et / secs, rt);
         fwrite(out, 1, (size_t)n, stdout);
         if (json && (jf = fopen(json, "w")) != 0) {

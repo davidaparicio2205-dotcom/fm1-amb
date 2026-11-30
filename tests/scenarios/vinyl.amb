@@ -58,3 +58,13 @@ spin K4 70
 wait 600
 shot vinyl_dj_hp.png
 spin K4 -35
+wait 400
+# v2.4.3: at rest (PLAY) the record brakes to a stop; growing again, it spins up
+expect recmotor 100
+tap PLAY
+wait 2000
+expect recmotor 0
+shot vinyl_rest.png
+tap PLAY
+wait 1000
+expect recmotor 100

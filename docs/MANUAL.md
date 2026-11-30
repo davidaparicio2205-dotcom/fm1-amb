@@ -434,7 +434,8 @@ All of them start where the piece already sounds. A centred value (0) or the mid
     its upper body, 3 dB louder, and the snare (+4 dB) and the hats (+8 dB) sit where they're heard.
   - **Snare** makes it darker (−) or brighter (+).
   - **Hat decay** shortens or lengthens both hats.
-  - **Crush** brings the drums down to fewer bits and a lower rate.
+  - **Crush** brings the drums down to fewer bits and a lower rate. Since v2.4.3 it's cleaner: at its top, 7 bits and
+    a quarter of the rate, its harshest edges rounded off (before, 4 bits and an eighth).
   - With a piano voice, the bell texture works on the piano: **Decay** its ring, **Metal** the strings' stiffness
     (brighter, more metallic), **Stutter** and **Spread** as for the bells; the Bells page's **Tone** is the hammer's
     hardness.
@@ -458,6 +459,11 @@ The whole mix, at the end.
 - **Slow** (called Stop until v2.2) slows the whole song down, and keeps it there: a little for a slower, deeper
   song, all the way for a crawl. Back to Off, it spins up again. It is Live's Slow on a knob, so it stays where you
   leave it.
+  - **Part way (up to 94),** since v2.4.3 the garden itself plays slower: its tempo and every pitch together, as a
+    record on a slower turntable, down to half speed (an octave lower) at 94. The pattern stays the same, only slower
+    and deeper, for as long as you leave it; the cuts and the echo keep playing with it. (Until v2.4.2 it slowed a
+    short tape after the mix, which had to jump back to the live sound every second or two: odd repeats.)
+  - **At 95 and over,** the tape's crawl, as Live's Slow keys.
 - **Repeat** holds a repeat from a knob (Off, 1/4, 1/8, 1/16, 1/32) until you turn it back to Off.
 - **Res** is the resonance of the DJ filter (on Live). The level comes down as it rises, so the peak never jumps out.
 - **Drive** saturates the mix, its level kept near the piece's.
@@ -486,13 +492,16 @@ it's back to neutral after switching on, after a change of piece, and after SAVE
 | F#3 | Repeat 1/8, reversed |
 | G#3 | Repeat 1/8, gliding down an octave |
 | A#3 | Repeat 1/16 of the drums alone (the rest plays on) |
-| C#4 | Repeat 1/16, crushed |
+| C#4 | Repeat 1/16, crushed (8 bits since v2.4.3; 6 before) |
 | D#4 | Gate: the sound cut on every other 32nd |
 
 - **The Live page is a record** (v2.3) that turns with the sound: Slow brakes it, a repeat lights the stretch it
   plays and the record jumps back to its start at every pass, Reverse turns it backwards, Pitch down slows it, Gate
   blinks it, Crush draws it in blocks, Wash hazes it. The keys are a small map at the right, the ones held lit, and
-  under them the DJ filter, small. (v2.4: the Master shows the record too.)
+  under them the DJ filter: its curve drops on the side it cuts (LP at the right, HP at the left), and a bar grows
+  from the middle toward the side it's turned (v2.4.3). (v2.4: the Master shows the record too.)
+- **At rest (PLAY),** the record stops, braking as a turntable does, and spins up again when the garden grows
+  (v2.4.3; both records, the Master's and Live's).
 - **Slow plays over everything else:** hold Slow with a repeat, Reverse, Crush, Gate or any other key, and both
   play; Slow last, as a turntable's brake. Wash, Mix, Decay and the DJ filter keep working under it.
 - **Several other keys held:** the last one pressed plays. Let it go, and the one before plays again if you still
@@ -505,8 +514,8 @@ it's back to neutral after switching on, after a change of piece, and after SAVE
   - A repeat needs the garden growing: it starts on the pulse.
 - **Slow** keeps slowing while you hold it, down to a crawl, and never jumps: held long, the tape plays on through
   what it holds, ever slower. Let go and it spins back up as it joins the live sound, within 60 ms.
-- **Slow on the Master's knob, part way:** a slower tape that keeps playing; every second or two it is spliced to the
-  newest sound through a short crossfade.
+- **Slow on the Master's knob, part way:** the garden itself slower, tempo and pitch together (v2.4.3), so it never
+  jumps; at 95 and over, this tape's crawl.
 
 The four knobs:
 - **Mix** sets how much of the repeat you hear over the live sound (100: the repeat alone).

@@ -93,27 +93,40 @@ static void page_mixer(void)
 enum { SCN_NONE, SCN_PAGE, SCN_CURVE, SCN_RECORD, SCN_EQ, SCN_MIXER, SCN_TEXTURE };
 static uint8_t drawn_scene, drawn_dj;
 
-/* v2.4, the DJ filter small, on Live alone (in place of v2.3's curve in its knob's cell): LP at the left, HP at the
- * right, lit on the side it cuts, its value between them, and a bar from the middle in the knob's colour, as far as it
- * is turned */
+/* the DJ filter on Live alone. v2.4.3, as the player asked, the curve again (v2.4's first, in place of v2.4.2's words): LP
+ * at the left, HP at the right, lit on the side it cuts; under them the master's filters' response as they glide
+ * (20 Hz .. 20 kHz across, 0 to -24 dB down 12 px: it drops on the side cut), and a bar from the middle in the knob's
+ * colour, as far as it is turned. Its value is in its knob's cell above */
 static void dj_live(int32_t x0, int32_t y0, int32_t w)
 {
     const int v = proj.par[P_DJF];
     const uint16_t c = knob_col(3);
-    const int32_t cm = x0 + w / 2, d = v * (w / 2) / 50, yb = y0 + 16;
-    char t[12], u[12];
+    const int32_t cm = x0 + w / 2, d = v * (w / 2) / 50, yc = y0 + 15, yb = y0 + 30;
+    float hp, lp, q;
+    int32_t i, py = -1;
+    en_master_state(&hp, &lp, &q);
     drawn_dj = 1;
     cv_text(x0, y0, &FONT_XS, "LP", v < 0 ? c : K_DIM);
     cv_text(x0 + w - 12, y0, &FONT_XS, "HP", v > 0 ? c : K_DIM);
-    en_param_text(P_DJF, v, t);
-    caps(u, t, sizeof u);
-    text_c(cm, y0, &FONT_XS, u, v ? K_TEXT : K_DIM);
-    cv_rect(x0, yb, w, 5, K_PANEL);
+    cv_rect(x0, yc, w, 1, mix(K_BG, K_LINE, 8));
+    for (i = 0; i < w; i++) {
+        float f = 20.0f * fm_exp2f((float)i * (9.9658f / (float)(w - 1))), db = 0.0f;
+        int32_t y;
+        if (hp > 0.0f && f < hp)
+            db -= 12.0f * fm_log2f(hp / f);      /* (as heard: 12 dB an octave) */
+        if (lp > 0.0f && f > lp)
+            db -= 12.0f * fm_log2f(f / lp);
+        y = yc + (int32_t)(fm_clampf(-db, 0.0f, 24.0f) * (12.0f / 24.0f));
+        if (py >= 0)
+            cv_line(x0 + i - 1, py, x0 + i, y, v ? c : K_DIM);
+        py = y;
+    }
+    cv_rect(x0, yb, w, 4, K_PANEL);
     if (d < 0)
-        cv_rect(cm + d, yb, -d, 5, c);
+        cv_rect(cm + d, yb, -d, 4, c);
     else if (d > 0)
-        cv_rect(cm + 1, yb, d, 5, c);
-    cv_rect(cm, yb - 3, 1, 11, K_TEXT);
+        cv_rect(cm + 1, yb, d, 4, c);
+    cv_rect(cm, yb - 2, 1, 8, K_TEXT);
 }
 
 /* LIVE (v2.3): a record, turning as the sound does (OP-1 in spirit only: flat, thin lines, the era's colours; nothing
@@ -128,7 +141,8 @@ static void dj_live(int32_t x0, int32_t y0, int32_t w)
 #define LV_NEEDLE (-0.07f)                       /* where the needle sits, in turns from +x (clockwise, y down) */
 static struct {
     float th, th0, seg;                          /* the record's turn now; at a repeat's start; its slice, in turns */
-    uint32_t t;
+    float motor;                                 /* v2.4.3: the turntable's own speed, 0 at rest .. 1 growing */
+    uint32_t t, t0;                              /* this frame's time, the last one's */
     uint8_t st;
 } lvd;
 static void lv_dot(int32_t x, int32_t y, uint16_t c, int a, int blk)
@@ -178,7 +192,12 @@ static void page_record(int live)              /* (v2.4: the Master's, live 0, a
     const uint16_t lab = knob_col(0), groove = mix(K_BG, K_TEXT, 5), hot = K_ACC;
     int32_t i, r;
     char t[24];
-    lvd.t = now;
+    lvd.t0 = lvd.t, lvd.t = now;
+    /* v2.4.3: at rest (PLAY) the record stops, braking as a turntable does (1.2 s), and spins up again in 0.4 s */
+    if (now - lvd.t0 > 250u)                     /* (the page not drawn a while: as it is now, no brake replayed) */
+        lvd.motor = en_playing ? 1.0f : 0.0f;
+    else
+        lvd.motor = en_playing ? fm_minf(lvd.motor + dt * (1.0f / 0.4f), 1.0f) : fm_maxf(lvd.motor - dt * (1.0f / 1.2f), 0.0f);
     /* the turn: the speed heard; a repeat looping sets it from where its slice plays */
     if (st == 3 && en_rep_n) {
         float bar = 240.0f / (float)(proj.par[P_TEMPO] > 0 ? proj.par[P_TEMPO] : 72);
@@ -188,7 +207,7 @@ static void page_record(int live)              /* (v2.4: the Master's, live 0, a
         }
         lvd.th = lvd.th0 + (en_rep_speed < 0.0f ? 1.0f - en_rep_ph : en_rep_ph) * lvd.seg;
     } else {
-        lvd.th += spd * LV_RPS * dt;
+        lvd.th += spd * lvd.motor * LV_RPS * dt;
     }
     if (lvd.st == 3 && st != 3)
         lvd.th = lvd.th0 + lvd.seg;              /* let go: on from the slice's end */
@@ -280,7 +299,7 @@ static void page_record(int live)              /* (v2.4: the Master's, live 0, a
         cv_text(142, act >= 0 || st == 3 ? 74 : 58, &FONT_B, slow == 2 ? "+ SLOW FAST" : act >= 0 || st == 3 ? "+ SLOW" : "SLOW", hot);
     t[0] = 0;
     {
-        int sp = (int)(100.0f * fm_fabsf(st == 3 ? en_rep_speed * spd : spd) + 0.5f);
+        int sp = (int)(100.0f * lvd.motor * fm_fabsf(st == 3 ? en_rep_speed * spd : spd) + 0.5f);
         char *e = t;
         const char *a = "SPEED ";
         while (*a)
@@ -291,14 +310,15 @@ static void page_record(int live)              /* (v2.4: the Master's, live 0, a
         *e++ = '%';
         *e = 0;
     }
-    cv_text(142, 92, &FONT_XS, t, K_DIM);
+    cv_text(142, live ? 88 : 92, &FONT_XS, t, K_DIM);   /* (on Live a little higher, for the DJ filter's curve) */
     if (st == 3 && en_rep_n) {                   /* the slice's place in the bar */
         const int32_t n = en_rep_n, sw = 92 / n > 1 ? 92 / n : 1;
         for (i = 0; i < n; i++)
-            cv_rect(142 + i * sw, 106, sw > 1 ? sw - 1 : 1, i == en_rep_slice ? 6 : 3, i == en_rep_slice ? hot : knob_col(0));
+            cv_rect(142 + i * sw, live ? 101 : 106, sw > 1 ? sw - 1 : 1, i == en_rep_slice ? 6 : 3,
+                    i == en_rep_slice ? hot : knob_col(0));
     }
     if (live) {
-        dj_live(142, 116, 92);                   /* the DJ filter, small: Live's alone */
+        dj_live(142, 109, 92);                   /* the DJ filter: Live's alone */
     } else {
         cv_rect(142, 124, 92, 3, K_PANEL);       /* the drive, as a bar */
         if (proj.par[P_DRIVE] > 0)

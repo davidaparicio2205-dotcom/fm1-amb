@@ -52,8 +52,9 @@ def steps(enc, n, gap=40):
 for _ in range(piece):
     at(300, "e6:+1")
 t += 600
-# the master (FX twice; v2.2's knobs: Stop, Repeat, Res, Drive): Stop a little (the tape slowed the whole run: LIVE's
-# tape path always on), Repeat at 0, resonance and drive full (the high-pass and low-pass: the DJ filter's, below)
+# the master (FX twice; v2.2's knobs: Stop, Repeat, Res, Drive): Stop a little (until v2.4.2 the tape slowed the whole
+# run; v2.4.3: the garden itself slowed, its clock and pitch, and the tape is the Slow keys' below), Repeat at 0,
+# resonance and drive full (the high-pass and low-pass: the DJ filter's, below)
 tap("FX"); tap("FX")
 steps("e2", 6, 160)
 steps("e3", -40, 160)
