@@ -203,6 +203,7 @@ typedef struct {
     float fake_load;                             /* > 0: the guard sees this load (of a block) instead of timing it */
     uint32_t drum_mute;                          /* (v2.4.2) bit d: drum voice d silent (0 kick, 1 closed hat, 2 snare / open hat) */
     uint32_t guard_max;                          /* the guard's most steps set aside */
+    uint32_t steps;                              /* (v2.4.3) the sixteenths played: the clock, Slow's tempo */
     uint32_t tstop_jumps, rep_starts;            /* v2.3: Slow's reading jumped (a re-catch); LIVE's repeats begun */
     uint32_t bar_cuts[1024];
 } en_host_stats_t;

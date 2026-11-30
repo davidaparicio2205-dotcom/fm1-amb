@@ -66,6 +66,30 @@ def main():
             if d["nonfinite"] or d["limiter_sat_frac"] >= 0.001 or d["centroid_hz"] == alone["centroid_hz"]:
                 fails.append(f"{d['name']}: Slow with {name}: no difference, or not finite")
         print(f"Slow combined, {alone['name']}: over 10 keys and 3 knobs")
+    # v2.4.3: the Master's knob part way slows the garden itself (clock and pitch together): its sixteenths played
+    # (en_host.steps) and the kick's measured pitch (where it stays over 40 Hz, the detector's floor) both at the
+    # speed 2^(-knob/94); never a jump of the tape, nothing non-finite, the limiter clear, the cuts still on
+    for p in (1, 5):
+        base = json.loads(subprocess.run([R, str(p), "30", "--master", "2048", "--solo", "pulse"], capture_output=True,
+                                         text=True, check=True).stdout)
+        for knob in (20, 47, 94):
+            m = json.loads(subprocess.run([R, str(p), "30", "--master", "2048", "--set", f"{P_TSTOP}={knob}"],
+                                          capture_output=True, text=True, check=True).stdout)
+            want = 2.0 ** (-knob / 94.0)
+            tempo = m["steps"] / base["steps"]
+            line = f"Slow part way, {m['name']}, knob {knob}: the tempo {tempo:.3f} of it (want {want:.3f})"
+            if knob == 20:
+                d = json.loads(subprocess.run([R, str(p), "30", "--master", "2048", "--solo", "pulse", "--set",
+                                               f"{P_TSTOP}={knob}"], capture_output=True, text=True, check=True).stdout)
+                pitch = d["kick_hz"] / base["kick_hz"]
+                line += f", the kick {pitch:.3f} of its pitch"
+                if abs(pitch - want) > 0.05 * want:
+                    fails.append(f"{m['name']}: Slow {knob}: the kick at {pitch:.3f} of its pitch, not {want:.3f}")
+            print(line + f"; jumps {m['tstop_jumps']}, cuts {m['cuts']}, limiter {m['limiter_sat_frac']:.4f}")
+            if abs(tempo - want) > 0.02 * want:
+                fails.append(f"{m['name']}: Slow {knob}: the tempo at {tempo:.3f}, not {want:.3f}")
+            if m["tstop_jumps"] or m["nonfinite"] or m["limiter_sat_frac"] >= 0.001:
+                fails.append(f"{m['name']}: Slow {knob}: jumps {m['tstop_jumps']}, limiter {m['limiter_sat_frac']}")
     for f in fails[:16]:
         print("  FAIL " + f)
     print("Slow v2.3: ok" if not fails else f"SLOW v2.3 FAILED ({len(fails)})")

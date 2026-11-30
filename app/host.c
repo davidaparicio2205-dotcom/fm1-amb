@@ -39,6 +39,8 @@ int app_expect(const char *what, int *got)
         g = drawn_scene;
     else if (!strcmp(what, "djbar"))              /* v2.4: the DJ filter's bar was in it (Live's alone) */
         g = drawn_dj;
+    else if (!strcmp(what, "recmotor"))           /* v2.4.3: the record's own speed, 0 stopped at rest .. 100 */
+        g = (int)(lvd.motor * 100.0f + 0.5f);
     else if (!strcmp(what, "cuts"))               /* v2.4: the era's cuts begun since the start (the engine's) */
         g = (int)en_cut_total;
     else if (!strcmp(what, "cutwhy"))             /* v2.4: why none now (amb.h en_cut_why: 1 off, 2 Slow, 4, 8) */
